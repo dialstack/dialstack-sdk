@@ -24,6 +24,8 @@ const NAME = 'dialstack-phone';
  * @typedef {object} SharedPhoneState
  * @property {string} status 'connecting', 'connected', 'replaced', 'disconnected' or an error code.
  * @property {boolean} needsLocation The network changed: ask the user to confirm their location.
+ * @property {Array<{ id: string, label: string }>} savedAddresses The user's saved emergency
+ *   addresses. Offer these first; create a new address only when none applies.
  * @property {Array<{ id: string, direction: string, state: string, from: string, fromName: string | null, to: string, isMuted: boolean }>} calls
  */
 export function createSharedPhone({ fetchToken, render, showError, phoneOptions = {} }) {
@@ -33,6 +35,7 @@ export function createSharedPhone({ fetchToken, render, showError, phoneOptions 
   let phone = null; // the leader's phone
   let status = 'connecting';
   let needsLocation = false;
+  let savedAddresses = []; // offered first when the location prompt shows
   let speakerId = null;
   const players = new Map(); // call id -> the <audio> element playing it
 
@@ -48,7 +51,7 @@ export function createSharedPhone({ fetchToken, render, showError, phoneOptions 
         to,
         isMuted,
       }));
-    return { status, needsLocation, calls };
+    return { status, needsLocation, savedAddresses, calls };
   }
 
   // What every tab does with a message from the leader.
@@ -120,8 +123,19 @@ export function createSharedPhone({ fetchToken, render, showError, phoneOptions 
     );
     // The emergency address no longer applies on this network. The leader is
     // often a background tab, so the prompt travels in the state every tab renders.
-    on('network.changed', () => {
+    // A repeat while the prompt is up refreshes the same prompt, never a second one.
+    on('network.changed', async () => {
       needsLocation = true;
+      publish();
+      try {
+        const saved = await created.listEmergencyAddresses().autoPagingToArray();
+        savedAddresses = saved.map(({ id, address }) => ({
+          id,
+          label: address.formatted_address ?? `${address.street ?? ''}, ${address.city}`,
+        }));
+      } catch {
+        savedAddresses = []; // the form to enter an address still shows
+      }
       publish();
     });
     return created;
@@ -179,10 +193,18 @@ export function createSharedPhone({ fetchToken, render, showError, phoneOptions 
         speakerId = deviceId;
         players.forEach(applySpeaker);
         return;
+      case 'useEmergencyAddress': {
+        // The user picked a saved address: reuse it rather than creating a copy.
+        // Binds over the open connection; calls in progress stay up. anchor: the
+        // user just said they are there. A denial also fires network.changed,
+        // which keeps the prompt showing.
+        phone.selectEmergencyAddress(command.addressId);
+        const { bound } = await phone.rebindEmergencyAddress(command.addressId, { anchor: true });
+        needsLocation = !bound;
+        return publish();
+      }
       case 'setEmergencyAddress': {
-        // Binds over the open connection; calls in progress stay up. anchor:
-        // the user just entered where they are. A denial also fires
-        // network.changed, which keeps the prompt showing.
+        // None of the saved addresses applies: register the new one and bind it.
         const address = await phone.setEmergencyAddress(command.address);
         const { bound } = await phone.rebindEmergencyAddress(address.id, { anchor: true });
         needsLocation = !bound;

@@ -37,6 +37,7 @@ Every tab calls `send(command)`. The leader runs the command:
 | `answer`, `reject`, `hangup`, `hold`, `resume`, `mute`, `unmute` | `callId`      | The same method on that call                                        |
 | `setMicrophone`                                                  | `deviceId`    | `phone.setAudioInputDevice(deviceId)`                               |
 | `setSpeaker`                                                     | `deviceId`    | `setSinkId(deviceId)` on each call's `<audio>` element              |
+| `useEmergencyAddress`                                            | `addressId`   | `phone.rebindEmergencyAddress(addressId, { anchor: true })`         |
 | `setEmergencyAddress`                                            | `address`     | `phone.setEmergencyAddress(address)`, then `rebindEmergencyAddress` |
 | `connect`                                                        | —             | Connects again, for example after `session_replaced`                |
 
@@ -44,6 +45,6 @@ Every tab calls `send(command)`. The leader runs the command:
 
 - **All tabs must share an origin.** Web Locks and `BroadcastChannel` are scoped to the origin, so tabs on different subdomains each elect their own leader.
 - **Grant microphone access in a visible tab.** The leader is often a background tab, and a browser won't show a permission prompt there. Microphone permission covers the whole origin, so the page asks for it in the tab where the user clicks Call or Answer.
-- **Show the emergency location prompt where the user is looking.** `network.changed` fires only in the leader. The shared state carries `needsLocation`, so every tab can show the prompt and send a `setEmergencyAddress` command.
+- **Show the emergency location prompt where the user is looking.** `network.changed` fires only in the leader. The shared state carries `needsLocation` and the user's `savedAddresses`, so every tab can show the prompt. The user picks a saved address (`useEmergencyAddress`), and only enters a new one (`setEmergencyAddress`) when none applies.
 - **Don't reconnect on your own after `session_replaced`.** That would push out another of the user's sessions, which would reconnect in turn. Reconnect when the user asks, with the `connect` command.
 - **Expect a reconnect when the leader tab closes.** The next tab connects within a few seconds. A call in progress on the closed tab ends.

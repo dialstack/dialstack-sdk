@@ -63,6 +63,8 @@
 
     <form class="notice" id="location" hidden>
       <p>Your network changed. Confirm where you are so that 911 can find you.</p>
+      <p id="saved"></p>
+      <p>Somewhere else?</p>
       <input name="address_number" placeholder="Number" size="6" />
       <input name="street" placeholder="Street" required />
       <input name="unit" placeholder="Unit" size="6" />
@@ -99,7 +101,16 @@
         $('leader').hidden = !isLeader;
         $('reconnect').hidden = !['replaced', 'disconnected'].includes(state.status);
         $('location').hidden = !state.needsLocation;
+        $('saved').replaceChildren(...state.savedAddresses.map(renderSavedAddress));
         $('calls').replaceChildren(...state.calls.map(renderCall));
+      }
+
+      function renderSavedAddress(saved) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = `I'm at ${saved.label}`;
+        button.onclick = () => phone.send({ action: 'useEmergencyAddress', addressId: saved.id });
+        return button;
       }
 
       function renderCall(call) {
