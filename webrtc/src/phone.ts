@@ -1143,8 +1143,14 @@ export class DialStackPhone {
    * session. To apply it there (e.g. responding to a `network.changed` event),
    * pass the returned id to `rebindEmergencyAddress()`, which keeps calls up.
    *
+   * Each call creates a new saved address. When the network changes, reuse a
+   * saved one instead: pick it from `listEmergencyAddresses()` and pass its id
+   * to `rebindEmergencyAddress(id, { anchor: true })`.
+   *
    * Rejects with a `PhoneError` (code `invalid_message`) when the address
-   * can't be validated.
+   * can't be validated, and with code `emergency_address_limit` when the user
+   * already keeps the maximum number of saved addresses; delete one with
+   * `deleteEmergencyAddress()` first.
    */
   async setEmergencyAddress(address: EmergencyAddressInput): Promise<EmergencyAddress> {
     const created = await this.apiRequest<EmergencyAddress>(
@@ -1422,6 +1428,18 @@ export class DialStackPhone {
         code: 'invalid_message',
         message: `emergency address validation failed: ${detail || resp.statusText}`,
       });
+    }
+    if (resp.status === 409) {
+      const body = (await resp.json().catch(() => null)) as {
+        error?: string;
+        code?: string;
+      } | null;
+      if (body?.code === 'emergency_address_limit_exceeded') {
+        throw new PhoneError({
+          code: 'emergency_address_limit',
+          message: body.error || 'too many saved emergency addresses',
+        });
+      }
     }
     if (!resp.ok) {
       throw new PhoneError({

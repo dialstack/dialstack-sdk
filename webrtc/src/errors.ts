@@ -5,6 +5,7 @@ export type PhoneErrorCode =
   | 'call_failed'
   | 'call_not_found'
   | 'emergency_address_required'
+  | 'emergency_address_limit'
   | 'session_limit'
   | 'session_replaced'
   | 'session_revoked'
