@@ -157,6 +157,12 @@ export interface AccountConfig {
   max_phone_numbers?: number;
   e911_notification?: E911NotificationConfig;
   /**
+   * Whether each new phone sends its diagnostic logs for its first 7 days. Logs
+   * may be sent unencrypted and may include caller names and numbers. Defaults
+   * to `false`.
+   */
+  diagnostic_logs_for_new_devices?: boolean;
+  /**
    * Limits on inbound calls to the account's toll-free numbers. Sending an
    * object replaces all four limits: a field left out takes its default.
    */

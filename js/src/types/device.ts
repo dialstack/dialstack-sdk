@@ -88,6 +88,11 @@ export interface Device {
    * omitted when not set.
    */
   serial_number?: string;
+  /**
+   * When the phone stops sending diagnostic logs (ISO 8601). Present only while
+   * a window is stored; `deskphone` and `dect_base` only.
+   */
+  diagnostic_logs_until?: string | null;
   /** Detected vendor (e.g., "snom", "yealink") */
   vendor: string;
   /** Device model (e.g., "D785", "M700") */
@@ -452,6 +457,13 @@ export interface UpdateDeviceRequest {
    * an empty string to clear.
    */
   serial_number?: string | null;
+  /**
+   * Start or renew the phone's diagnostic logs by sending the time they stop (ISO
+   * 8601, in the future and at most 30 days ahead), or send `null` to end them.
+   * `deskphone` and `dect_base` only. Logs may be sent unencrypted and may
+   * include caller names and numbers.
+   */
+  diagnostic_logs_until?: string | null;
   /**
    * Dispatch location. `deskphone` and `dect_base` only. Omit to leave
    * unchanged, send a location ID to move the device, or send `null` to reset

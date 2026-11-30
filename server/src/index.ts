@@ -353,6 +353,12 @@ export interface AccountConfig {
    * only with a platform secret key.
    */
   customer_approval_required?: boolean | null;
+  /**
+   * Whether each new phone sends its diagnostic logs for its first 7 days.
+   * Logs may be sent unencrypted and may include caller names and numbers.
+   * Defaults to `false`.
+   */
+  diagnostic_logs_for_new_devices?: boolean;
 }
 
 export interface BillingAddress {
@@ -1932,6 +1938,11 @@ export interface Device {
   overrides?: DeviceSettings;
   /** Manufacturer serial number, deskphones and DECT bases only. Omitted until set. */
   serial_number?: string;
+  /**
+   * When the phone stops sending diagnostic logs (ISO 8601). Present only while
+   * a window is stored; `deskphone` and `dect_base` only.
+   */
+  diagnostic_logs_until?: string | null;
   current_ip_address?: string | null;
   last_provisioned_at?: string | null;
   /**
@@ -2063,6 +2074,13 @@ export interface DeviceUpdateParams {
    * or an empty string clears it.
    */
   serial_number?: string | null;
+  /**
+   * Start or renew the phone's diagnostic logs by sending the time they stop (ISO
+   * 8601, in the future and at most 30 days ahead), or send `null` to end them.
+   * `deskphone` and `dect_base` only. Logs may be sent unencrypted and may
+   * include caller names and numbers.
+   */
+  diagnostic_logs_until?: string | null;
 }
 
 export interface DeviceAssignUserParams {
