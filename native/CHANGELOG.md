@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 (`@dialstack/sdk-js`, `-react`, `-webrtc`, `-server`), which release together on
 their own line.
 
+## [0.6.0](https://github.com/dialstack/dialstack-sdk/compare/native-v0.5.0...native-v0.6.0) (2026-11-30)
+
+### Features
+
+- The softphone draws text and icons on a `colorPrimary` fill in the new
+  `appearance.variables.colorPrimaryText`, which defaults to white. The call,
+  answer, decline and hang-up buttons keep white glyphs on their own fills.
+
+### Bug Fixes
+
+- The softphone's emergency location prompt writes the emergency number as
+  9-1-1.
+
 ## [0.5.0](https://github.com/dialstack/dialstack-sdk/compare/native-v0.4.0...native-v0.5.0) (2026-11-16)
 
 ### Features
