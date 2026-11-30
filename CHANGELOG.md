@@ -5,6 +5,69 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.13.0](https://github.com/dialstack/dialstack-sdk/compare/v3.12.0...v3.13.0) (2026-11-30)
+
+### Features
+
+- **Blocked calls:** a call refused before it rang now has the status
+  `blocked` (`CallStatus` and `CallLog.status`), and the new
+  `CallLog.blocked_reason` (`CallBlockedReason`) says why: a blocked number, a
+  missing or invalid caller ID on a toll-free call, or one of the toll-free
+  limits. The call log shows these calls as Blocked and can filter on them.
+- **Toll-free limits:** `AccountConfig.toll_free_limits` (`TollFreeLimits`)
+  sets limits on inbound calls to an account's toll-free numbers; a call over a
+  limit is refused and never answered or billed. Available in the browser and
+  **server** SDKs.
+- **server:** `MediaStream` gains `sendClear()`, to drop queued audio when the
+  caller talks over the agent, and `sendMark(name)`, echoed as a `mark` event
+  once everything sent before it has played. An `overflow` event reports that
+  the queue of outgoing audio is full and audio is being dropped, and
+  `protocolVersion` gives the media protocol version announced in `begin`.
+  `sendAudio()` can be called at any pace: the server plays the audio at real
+  time, in order. `MediaStreamEvents` is unchanged, so existing listeners keep
+  compiling.
+- **Appearance:** new `colorPrimaryText` variable sets the text and icons drawn
+  on a `colorPrimary` fill, across the web components, the softphone, the dial
+  plan and the onboarding portal. It defaults to white.
+- **Phone numbers:** `emergency_language` (`EmergencyLanguage`: `en` or `fr`)
+  on a phone number, and settable through `phoneNumbers.update()`, sets the
+  language a 9-1-1 call from that number asks for. Only Canadian emergency call
+  takers act on it.
+- **Hardware orders:** `hardwareOrders.submitForApproval()` and
+  `hardwareOrders.approve()` take an optional `{ location }`
+  (`HardwareOrderApprovalParams`): the location the order's deskphones and DECT
+  bases are going to, which sets their emergency address.
+- `CallLog` now carries `object: 'call'`.
+- **Onboarding** tells the user when emergency services can't use the business
+  address, instead of a generic save error. `locations.create()` and
+  `locations.update()` now throw an `ApiError` carrying the API's error code.
+  The new locale key `accountOnboarding.account.addressNotDispatchable` is
+  optional with an English fallback.
+
+### Deprecations
+
+- Emergency address (E911) registration is now automatic when a location is
+  created or its address changes, so **onboarding** no longer runs it.
+  `locations.validateE911()`, `locations.provisionE911()`,
+  `E911ValidationResult`, `OnboardingLocation.e911_status` and the
+  `accountOnboarding.complete.e911` locale strings are deprecated and will be
+  removed in the next major. `provisionE911()` keeps working but now only
+  returns the location.
+
+### Bug Fixes
+
+- Call activity leaves blocked calls out of the inbound total.
+- **Onboarding** no longer shows success at the end of the numbers step when
+  routing a number to the dial plan failed; it offers a retry instead. The new
+  locale key `accountOnboarding.numbers.routingError` is optional with an
+  English fallback.
+- Without a `colorPrimaryHover`, the hover color is now derived from
+  `colorPrimary` instead of always being the default indigo.
+- **react:** `Voicemails` refreshes on every `refreshKey` change, including a
+  change back to an earlier value.
+- UI text writes the emergency number as 9-1-1 and says "emergency" rather
+  than "E911".
+
 ## [3.12.0](https://github.com/dialstack/dialstack-sdk/compare/v3.11.0...v3.12.0) (2026-11-23)
 
 ### Features
