@@ -293,6 +293,13 @@ export type {
   DeviceSettingsUpdateParams,
 } from './provisioning';
 
+// Voicemail settings
+export type {
+  VoicemailEmailSettings,
+  VoicemailSettings,
+  VoicemailSettingsUpdateParams,
+} from './voicemail-settings';
+
 // Device types
 export type {
   DeviceType,

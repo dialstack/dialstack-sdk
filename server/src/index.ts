@@ -81,6 +81,9 @@ import type {
   DeviceSettingsResource,
   DeviceSettingsSource,
   DeviceSettingsUpdateParams,
+  VoicemailEmailSettings,
+  VoicemailSettings,
+  VoicemailSettingsUpdateParams,
 } from '@dialstack/sdk-js';
 
 // Re-export error classes for consumers
@@ -1847,6 +1850,9 @@ export type {
   DeviceStatus,
   DeviceType,
   DeviceZeroTouchEscalation,
+  VoicemailEmailSettings,
+  VoicemailSettings,
+  VoicemailSettingsUpdateParams,
 };
 
 export type DeviceRegistrationStatus = 'registered' | 'not_registered';
@@ -4489,6 +4495,30 @@ export class DialStack {
       ): Promise<AccountPortOutPin> => {
         return this._request('POST', `/v1/accounts/${accountId}/port-out-pin`, params, options);
       },
+    },
+  };
+
+  /**
+   * The voicemail defaults a platform or an account sets for every user and
+   * shared voicemail box beneath it. Without `dialstackAccount` these are the
+   * platform's, for the key's mode (a test key reads and writes the sandbox
+   * set); with it, that account's. A user's or box's own value always wins.
+   */
+  voicemailSettings = {
+    retrieve: (options?: RequestOptions): Promise<VoicemailSettings> => {
+      return this._request('GET', '/v1/voicemail_settings', undefined, options);
+    },
+
+    /**
+     * Change the defaults. Each setting sent is set, or reset with `null`;
+     * anything omitted is left unchanged. Every user and box that doesn't set
+     * its own value follows the change at once, existing ones included.
+     */
+    update: (
+      params: VoicemailSettingsUpdateParams,
+      options?: RequestOptions
+    ): Promise<VoicemailSettings> => {
+      return this._request('POST', '/v1/voicemail_settings', params, options);
     },
   };
 
