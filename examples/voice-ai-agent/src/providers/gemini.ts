@@ -9,11 +9,22 @@
 // so the format conversion lives here in the provider rather than leaking
 // into the session glue.
 //
+// Long calls: an audio session ends at 15 minutes unless context compression
+// is on, and the connection is reset about every 10 minutes. We turn on
+// compression and session resumption; when Gemini announces a reset with
+// `goAway`, we open a new session with the latest resumption handle and
+// switch to it, without touching the DialStack side of the call.
+//
 // Reference: https://ai.google.dev/gemini-api/docs/live
 
 import { EventEmitter } from 'node:events';
 import { GoogleGenAI, Modality } from '@google/genai';
-import type { LiveServerMessage, Session } from '@google/genai';
+import type {
+  GoogleGenAIOptions,
+  LiveConnectParameters,
+  LiveServerMessage,
+  Session,
+} from '@google/genai';
 import {
   bufferToPcm16,
   downsample24kTo8k,
@@ -22,72 +33,79 @@ import {
 } from '../audio/resample.js';
 import { mulawToPcm16, pcm16ToMulaw } from '../audio/mulaw.js';
 import { logger } from '../logger.js';
-import type { VoiceProvider } from './provider.js';
+import type { CallInfo, VoiceProvider } from './provider.js';
 
-const DEFAULT_AI_STUDIO_MODEL = 'gemini-2.5-flash-native-audio-preview-09-2025';
-const DEFAULT_VERTEX_MODEL = 'gemini-live-2.5-flash-native-audio';
+const DEFAULT_MODEL = 'gemini-3.8-live';
 const DEFAULT_SYSTEM_PROMPT =
   'You are a friendly receptionist answering a phone call. Keep replies short and natural.';
+const DEFAULT_KICKOFF = 'A new caller is on the line. Greet them warmly and ask how you can help.';
+
+/** The part of `GoogleGenAI` the provider uses; tests pass a fake. */
+export interface LiveClient {
+  live: { connect(params: LiveConnectParameters): Promise<Session> };
+}
 
 export interface GeminiOptions {
-  /** Optional override; defaults to env. */
+  /** Optional override; defaults to `GEMINI_MODEL`, then gemini-3.8-live. */
   model?: string;
   /** Optional override; defaults to env or a sensible canned prompt. */
   systemPrompt?: string;
+  /**
+   * Drop queued agent audio when Gemini reports an interruption. On by
+   * default; `GEMINI_BARGE_IN=false` turns it off, for lines where echo of the
+   * agent's own voice could trigger it and cut the agent off mid-sentence.
+   */
+  bargeIn?: boolean;
+  /** Defaults to a client built from env (see `genAIOptions`). */
+  ai?: LiveClient;
 }
 
 export class GeminiProvider extends EventEmitter implements VoiceProvider {
   private session?: Session;
   private log = logger.child({ provider: 'gemini' });
+  private ai?: LiveClient;
+  private model = '';
+  private bargeIn: boolean;
+  // The latest handle Gemini says the session can be resumed from, and
+  // whether the session can be resumed right now: mid-generation it can't,
+  // and resuming from the older handle would lose what came after it.
+  private resumeHandle?: string;
+  private resumable = false;
+  // goAway arrived while not resumable: resume at the next resumable update.
+  private resumePending = false;
+  // Each session opened gets the next number, and becomes the current one
+  // only once it has connected. Only the current one may end the call, so
+  // the session a resumption replaces can close quietly after the switch.
+  private opened = 0;
+  private generation = 0;
+  private resuming = false;
+  private closed = false;
 
   constructor(private readonly opts: GeminiOptions = {}) {
     super();
+    this.bargeIn = opts.bargeIn ?? process.env.GEMINI_BARGE_IN !== 'false';
   }
 
-  async connect(): Promise<void> {
-    const ai = buildGenAI();
-    const useVertex = process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true';
-    const model =
-      this.opts.model ??
-      process.env.GEMINI_MODEL ??
-      (useVertex ? DEFAULT_VERTEX_MODEL : DEFAULT_AI_STUDIO_MODEL);
+  async connect(call: CallInfo): Promise<void> {
+    this.ai = this.opts.ai ?? new GoogleGenAI(genAIOptions(process.env));
+    this.model = this.opts.model ?? process.env.GEMINI_MODEL ?? DEFAULT_MODEL;
+    const backend = process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true' ? 'vertex' : 'aistudio';
+    this.log.info({ model: this.model, backend }, 'connecting to Gemini');
 
-    this.log.info({ model, backend: useVertex ? 'vertex' : 'aistudio' }, 'connecting to Gemini');
-
-    const kickoff = process.env.GEMINI_KICKOFF_PROMPT ??
-      'A new caller is on the line. Greet them warmly and ask how you can help.';
-
-    this.session = await ai.live.connect({
-      model,
-      config: {
-        responseModalities: [Modality.AUDIO],
-        systemInstruction: {
-          parts: [
-            { text: this.opts.systemPrompt ?? process.env.GEMINI_SYSTEM_PROMPT ?? DEFAULT_SYSTEM_PROMPT },
-          ],
-        },
-        inputAudioTranscription: {},
-        outputAudioTranscription: {},
-      },
-      callbacks: {
-        onopen: () => this.log.debug('Gemini live socket open'),
-        onmessage: (msg) => this.handleMessage(msg),
-        onerror: (err) => {
-          this.log.error({ err }, 'Gemini live error');
-          this.emit('error', new Error(String(err.message ?? err)));
-        },
-        onclose: (ev) => {
-          this.log.info({ reason: ev.reason }, 'Gemini live closed');
-          this.emit('close', ev.reason);
-        },
-      },
-    });
+    const { session, gen } = await this.openSession();
+    if (this.closed) {
+      // The call ended (or the session's connect timeout fired) meanwhile.
+      session.close();
+      return;
+    }
+    this.session = session;
+    this.generation = gen;
 
     // Gemini Live waits for input before speaking. Send a one-shot
     // "kickoff" turn so the agent greets the caller as soon as the call
-    // connects (matching ElevenLabs' first-message behaviour).
+    // connects, and tell it who is calling.
     this.session.sendClientContent({
-      turns: [{ role: 'user', parts: [{ text: kickoff }] }],
+      turns: [{ role: 'user', parts: [{ text: kickoffText(call) }] }],
       turnComplete: true,
     });
   }
@@ -105,19 +123,100 @@ export class GeminiProvider extends EventEmitter implements VoiceProvider {
   }
 
   close(): void {
+    this.closed = true;
     this.session?.close();
     this.session = undefined;
   }
 
-  private handleMessage(msg: LiveServerMessage): void {
+  private async openSession(): Promise<{ session: Session; gen: number }> {
+    const gen = ++this.opened;
+    const current = () => gen === this.generation;
+    const session = await this.ai!.live.connect({
+      model: this.model,
+      config: {
+        responseModalities: [Modality.AUDIO],
+        systemInstruction: {
+          parts: [
+            {
+              text:
+                this.opts.systemPrompt ?? process.env.GEMINI_SYSTEM_PROMPT ?? DEFAULT_SYSTEM_PROMPT,
+            },
+          ],
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        contextWindowCompression: { slidingWindow: {} },
+        sessionResumption: this.resumeHandle ? { handle: this.resumeHandle } : {},
+      },
+      callbacks: {
+        onopen: () => this.log.debug({ gen }, 'Gemini live socket open'),
+        onmessage: (msg) => this.handleMessage(msg, current()),
+        onerror: (err) => {
+          this.log.error({ err, gen }, 'Gemini live error');
+          if (current()) this.emit('error', new Error(String(err.message ?? err)));
+        },
+        onclose: (ev) => {
+          this.log.info({ reason: ev.reason, gen }, 'Gemini live closed');
+          if (current()) this.emit('close', ev.reason);
+        },
+      },
+    });
+    return { session, gen };
+  }
+
+  private async resume(): Promise<void> {
+    if (this.resuming || this.closed) return;
+    this.resuming = true;
+    const old = this.session;
+    try {
+      const next = await this.openSession();
+      if (this.closed) {
+        next.session.close();
+        return;
+      }
+      // Switch before closing the old session, so its close is quiet. Until
+      // here the old session is current: if it closes first, the call ends.
+      this.session = next.session;
+      this.generation = next.gen;
+      this.resumable = false; // until the new session says otherwise
+      this.resumePending = false; // a goAway from the old session is moot
+      old?.close();
+      this.log.info('resumed on a new Gemini session');
+    } catch (err) {
+      this.log.error({ err }, 'Gemini session resumption failed');
+      this.emit('error', err instanceof Error ? err : new Error(String(err)));
+    } finally {
+      this.resuming = false;
+    }
+  }
+
+  private handleMessage(msg: LiveServerMessage, current: boolean): void {
+    // A replaced session can still deliver frames while it closes; its audio
+    // or interruption must not reach the caller's playback.
+    if (!current) return;
+
+    const update = msg.sessionResumptionUpdate;
+    if (update) {
+      this.resumable = Boolean(update.resumable && update.newHandle);
+      if (this.resumable) this.resumeHandle = update.newHandle;
+    }
+
+    if (msg.goAway) {
+      this.log.info({ timeLeft: msg.goAway.timeLeft }, 'Gemini goAway');
+      this.resumePending = true;
+    }
+    // Without a resumable handle, wait for one; if none comes, the session
+    // ends with the call.
+    if (this.resumePending && this.resumable) {
+      this.resumePending = false;
+      void this.resume();
+    }
+
     if (msg.serverContent?.interrupted) {
-      // Same caveat as the ElevenLabs provider: Gemini's barge-in
-      // detection treats agent voice leaking from the caller's speaker
-      // back into their mic as a real interruption, so flushing the
-      // queue here cancels the agent mid-sentence on echo. Log it and
-      // trust Gemini to stop sending frames if the interruption was
-      // genuine.
-      this.log.debug('interruption (advisory; not flushing)');
+      // On a line without echo cancellation, the agent's own voice can come
+      // back as an interruption; GEMINI_BARGE_IN=false then only logs it.
+      this.log.info({ flushing: this.bargeIn }, 'interrupted');
+      if (this.bargeIn) this.emit('interrupt');
     }
 
     // Inbound transcripts: logged only, not forwarded in v1.
@@ -143,17 +242,29 @@ export class GeminiProvider extends EventEmitter implements VoiceProvider {
   }
 }
 
-function buildGenAI(): GoogleGenAI {
-  if (process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true') {
-    const project = required('GOOGLE_CLOUD_PROJECT');
-    const location = process.env.GOOGLE_CLOUD_LOCATION ?? 'us-central1';
-    return new GoogleGenAI({ vertexai: true, project, location });
-  }
-  return new GoogleGenAI({ apiKey: required('GEMINI_API_KEY') });
+function kickoffText(call: CallInfo): string {
+  let text = process.env.GEMINI_KICKOFF_PROMPT ?? DEFAULT_KICKOFF;
+  if (call.fromNumber) text += ` The caller's number is ${call.fromNumber}.`;
+  if (call.toNumber) text += ` They dialled ${call.toNumber}.`;
+  return text;
 }
 
-function required(name: string): string {
-  const v = process.env[name];
+/**
+ * Client options from env. AI Studio needs `v1beta`: since @google/genai
+ * v3 the default is `v1`, which doesn't serve the Live API. Vertex AI keeps
+ * the SDK's default (`v1beta1`).
+ */
+export function genAIOptions(env: NodeJS.ProcessEnv): GoogleGenAIOptions {
+  if (env.GOOGLE_GENAI_USE_VERTEXAI === 'true') {
+    const project = required(env, 'GOOGLE_CLOUD_PROJECT');
+    const location = env.GOOGLE_CLOUD_LOCATION ?? 'us-central1';
+    return { vertexai: true, project, location };
+  }
+  return { apiKey: required(env, 'GEMINI_API_KEY'), apiVersion: 'v1beta' };
+}
+
+function required(env: NodeJS.ProcessEnv, name: string): string {
+  const v = env[name];
   if (!v) throw new Error(`Missing required env var: ${name}`);
   return v;
 }

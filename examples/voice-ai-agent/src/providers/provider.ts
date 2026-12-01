@@ -17,8 +17,8 @@
 // asks DialStack to drop any agent audio still queued for the caller.
 // Providers that can forget unheard audio (OpenAI) tag their audio with
 // `AudioMeta` and implement `audioPlayed`, which the session drives from
-// DialStack's play-out marks. Providers whose
-// barge-in signal also fires on echo (Gemini) don't emit it.
+// DialStack's play-out marks. Gemini's barge-in signal can also fire on
+// echo, so GEMINI_BARGE_IN=false turns its `interrupt` off.
 // `close` fires when the upstream connection terminates. Providers that let
 // the agent ask for a human (Telnyx, ElevenLabs and OpenAI, via a tool named
 // `transfer_to_human`) emit `transfer`; the session then transfers the call.

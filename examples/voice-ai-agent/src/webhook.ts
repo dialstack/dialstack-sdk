@@ -1,12 +1,14 @@
 // Webhook handler: DialStack calls this URL when a Voice App (Control) node
 // receives a call. We verify the HMAC signature, then issue an `attach`
-// action that points DialStack back at our /media WebSocket.
+// action that points DialStack back at our /media WebSocket, or, with Retell,
+// hand the call to Retell over SIP (see retell.ts).
 
 import type { Request, Response } from 'express';
 import { DialStack } from '@dialstack/sdk-server';
 import type { WebhookEvent } from '@dialstack/sdk-server';
 import { logger } from './logger.js';
 import { rememberCall } from './calls.js';
+import { handOffToRetell, type RetellOptions } from './retell.js';
 
 export interface WebhookConfig {
   /** DialStack API base URL (e.g. https://api.dialstack.ai). */
@@ -15,8 +17,10 @@ export interface WebhookConfig {
   apiKey: string;
   /** HMAC secret configured on the Voice App. */
   webhookSecret: string;
-  /** Public wss:// URL of this server's /media endpoint. */
+  /** Public wss:// URL of this server's /media endpoint. Unused with `retell`. */
   mediaWsUrl: string;
+  /** Hand each call to this Retell agent over SIP instead of attaching /media. */
+  retell?: RetellOptions;
 }
 
 /** Replace the call's running `attach` with a `transfer`, handing the caller off. */
@@ -56,6 +60,26 @@ export function makeWebhookHandler(cfg: WebhookConfig) {
       // For this example we only handle Control-mode webhooks. Notify-mode
       // (call.notify) would need the Listeners API instead.
       res.status(200).end();
+      return;
+    }
+
+    if (cfg.retell) {
+      res.status(200).end();
+      try {
+        await handOffToRetell(
+          cfg.retell,
+          {
+            callId: event.call_id,
+            accountId: event.account_id,
+            fromNumber: event.from_number,
+            toNumber: event.to_number,
+          },
+          (callId, actions, accountId) =>
+            ds.calls.update(callId, { actions }, { dialstackAccount: accountId })
+        );
+      } catch (err) {
+        log.error({ err }, 'POST /v1/calls/{id} failed');
+      }
       return;
     }
 

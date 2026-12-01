@@ -1,7 +1,7 @@
 {
   "name": "dialstack-voice-ai-agent",
   "version": "0.1.0",
-  "description": "Minimal Node/TypeScript example that connects a DialStack call to a voice AI provider: ElevenLabs Conversational AI, Google Gemini Live or OpenAI Realtime.",
+  "description": "Minimal Node/TypeScript example that connects a DialStack call to a voice AI provider: ElevenLabs Conversational AI, Google Gemini Live, OpenAI Realtime, Telnyx or Vapi, or a hand-off to Retell over SIP.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint 'src/**/*.ts'",
     "format": "prettier --write 'src/**/*.ts'",
-    "test": "node --import tsx --test src/transfer-target.test.ts src/providers/telnyx.test.ts src/providers/elevenlabs.test.ts src/providers/openai.test.ts src/calls.test.ts src/session.test.ts"
+    "test": "node --import tsx --test src/transfer-target.test.ts src/providers/telnyx.test.ts src/providers/elevenlabs.test.ts src/providers/openai.test.ts src/providers/vapi.test.ts src/providers/gemini.test.ts src/retell.test.ts src/calls.test.ts src/session.test.ts"
   },
   "dependencies": {
     "@dialstack/sdk-server": "file:../../server",

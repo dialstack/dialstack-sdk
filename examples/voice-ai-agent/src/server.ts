@@ -2,7 +2,8 @@
 //
 //   POST /webhook  — DialStack Voice App webhook (HMAC-verified).
 //   GET  /media    — DialStack opens this when it processes our `attach`
-//                    action; one connection per call.
+//                    action; one connection per call. Not served for Retell,
+//                    which takes the call over SIP instead.
 //   GET  /healthz  — trivial liveness probe.
 
 import http from 'node:http';
@@ -17,7 +18,8 @@ import type { VoiceProvider } from './providers/provider.js';
 export interface ServerOptions {
   port: number;
   webhook: WebhookConfig;
-  makeProvider: () => VoiceProvider;
+  /** Absent when calls are handed off over SIP (Retell): no /media then. */
+  makeProvider?: () => VoiceProvider;
 }
 
 export function startServer(opts: ServerOptions): http.Server {
@@ -36,7 +38,7 @@ export function startServer(opts: ServerOptions): http.Server {
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req, socket, head) => {
-    if (req.url && req.url.startsWith('/media')) {
+    if (opts.makeProvider && req.url && req.url.startsWith('/media')) {
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
     } else {
       socket.destroy();
@@ -46,7 +48,7 @@ export function startServer(opts: ServerOptions): http.Server {
   wss.on('connection', (ws) => {
     log.info('media WebSocket connection');
     const stream = new MediaStream(ws);
-    runSession({ stream, makeProvider: opts.makeProvider, transfer });
+    runSession({ stream, makeProvider: opts.makeProvider!, transfer });
   });
 
   server.listen(opts.port, () => {
