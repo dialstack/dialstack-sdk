@@ -64,6 +64,42 @@ export async function controlCall(userId: string, verb: CallVerb): Promise<void>
   await request('POST', `/users/${userId}/call/${verb}`);
 }
 
+/**
+ * Blind-transfers the person the user called to `to`, an extension or a phone
+ * number, and drops the user's cell. Accepted at once; the call record ends as
+ * `transferred` once it took, or carries `error` if it didn't.
+ */
+export async function transferCall(userId: string, to: string): Promise<void> {
+  await request('POST', `/users/${userId}/call/transfer`, { to });
+}
+
+/**
+ * An attended transfer's first step: the person the user called is held, and
+ * the user's cell rings with a second call; once they answer, `to` is dialed.
+ * The user talks to `to`, then completes or cancels.
+ */
+export async function consultCall(userId: string, to: string): Promise<void> {
+  await request('POST', `/users/${userId}/call/consult`, { to });
+}
+
+/** Hands the person the user called to whoever the consult reached; both calls end for the user. */
+export async function completeTransfer(userId: string): Promise<void> {
+  await request('POST', `/users/${userId}/call/complete`);
+}
+
+/** Hangs up the consult. The person the user called stays on hold until resumed. */
+export async function cancelConsult(userId: string): Promise<void> {
+  await request('POST', `/users/${userId}/call/cancel`);
+}
+
+/** The second call of an attended transfer, from the user's cell to the target. */
+export interface Consult {
+  to: string;
+  /** Holding the other party, ringing the user's cell, dialing the target, then consulting them. */
+  phase: 'holding' | 'calling_you' | 'dialing' | 'connected';
+  callId?: string;
+}
+
 /** The rig's view of the call placed from this app, advanced by DialStack webhooks. */
 export interface CallRecord {
   to: string;
@@ -75,7 +111,11 @@ export interface CallRecord {
   /** The destination is on hold. */
   held?: boolean;
   /** A command sent and not yet confirmed. A hang-up stays pending until the call ends. */
-  pending?: CallVerb | null;
+  pending?: CallVerb | 'transfer' | 'consult' | 'complete' | 'cancel' | null;
+  /** The consult of an attended transfer in progress. */
+  consult?: Consult | null;
+  /** Where a transfer is sending the destination, or sent it once the call has ended. */
+  transferTo?: string | null;
   /** Why the last command failed, or "timeout" if it never reported. */
   error?: string | null;
 }

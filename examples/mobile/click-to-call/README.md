@@ -6,7 +6,7 @@ tapped. The app never carries audio.
 
 > **The light path.** No WebRTC, no push notifications, no CallKit or Telecom, no
 > foreground service. The app talks only to your backend: HTTP to save the
-> number, place calls and hold or hang them up, and a WebSocket for the call's
+> number, place calls and hold, transfer or hang them up, and a WebSocket for the call's
 > status. The full in-app calling path, where the app itself is the phone, is in [`../os-integration`](../os-integration).
 >
 > **It still needs a backend.** Placing a click-to-call and saving a user's
@@ -97,7 +97,7 @@ call it just placed in place of the keypad: calling your phone, dialing,
 connected with a timer, then the result for a few seconds before the keypad
 comes back. The call is an ordinary carrier call to the user's
 cell, so it is answered on the phone's own call screen; once it is up, the app
-can also hang it up or put the other side on hold (see
+can also hang it up, put the other side on hold, or transfer them (see
 [Call control](#call-control)).
 
 The status comes from DialStack webhooks, which reach your backend, not the
@@ -107,13 +107,14 @@ phone. The rig relays them to the app over a WebSocket:
 DialStack ──webhook──▶ your backend ──WebSocket──▶ app
 ```
 
-| Event                                            | Means                                            | Shown as                                        |
-| ------------------------------------------------ | ------------------------------------------------ | ----------------------------------------------- |
-| _(your `202`)_                                   | the user's cell is ringing                       | Calling your phone…                             |
-| `call.initiated`                                 | they answered; the destination is being dialed   | Dialing …                                       |
-| `call.answered`                                  | the destination picked up                        | Connected, with a timer from `connected_at`     |
-| `call.end`                                       | the call is over                                 | `status`, and `duration_seconds` once connected |
-| `call.command_succeeded` / `call.command_failed` | a hold, resume or hang-up took effect, or didn't | the button settles, or the reason shows         |
+| Event                                            | Means                                             | Shown as                                        |
+| ------------------------------------------------ | ------------------------------------------------- | ----------------------------------------------- |
+| _(your `202`)_                                   | the user's cell is ringing                        | Calling your phone…                             |
+| `call.initiated`                                 | they answered; the destination is being dialed    | Dialing …                                       |
+| `call.answered`                                  | the destination picked up                         | Connected, with a timer from `connected_at`     |
+| `call.end`                                       | the call is over                                  | `status`, and `duration_seconds` once connected |
+| `call.transfer`                                  | the destination was handed to the transfer target | Transferred to …                                |
+| `call.command_succeeded` / `call.command_failed` | a command took effect, or didn't                  | the button settles, or the reason shows         |
 
 Two things make this less direct than it looks:
 
@@ -137,15 +138,29 @@ Once the call has an id, the backend can act on it:
 // POST /v1/calls/{call_id}/hold     (and /unhold)
 { "party": "callee", "metadata": { "user_id": "user_…", "command": "7" } }
 
+// POST /v1/calls/{call_id}/transfer
+{ "to": "1001", "party": "callee", "metadata": { "user_id": "user_…", "command": "8" } }
+
 // POST /v1/calls/{call_id}/hangup
-{ "metadata": { "user_id": "user_…", "command": "8" } }
+{ "metadata": { "user_id": "user_…", "command": "9" } }
+
+// An attended transfer: hold the destination as above, then place the consult…
+// POST /v1/calls
+{ "user": "user_…", "dial_string": "1004", "find_me_follow_me_key": "mobile",
+  "related_call": "call_…", "metadata": { "user_id": "user_…", "command": "10" } }
+
+// …and once the target has answered it, complete
+// POST /v1/calls/{call_id}/bridge
+{ "party": "callee", "other": { "call": "call_<consult>", "party": "callee" },
+  "metadata": { "user_id": "user_…", "command": "11" } }
 ```
 
-| Phase               | The app offers                                             |
-| ------------------- | ---------------------------------------------------------- |
-| Calling your phone… | Close (leaves the screen; decline on the phone to stop it) |
-| Dialing …           | End                                                        |
-| Connected           | End, Hold / Resume                                         |
+| Phase               | The app offers                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| Calling your phone… | Close (leaves the screen; decline on the phone to stop it)                                      |
+| Dialing …           | End                                                                                             |
+| Connected           | End, Hold / Resume, Transfer (to an extension or a number): now, or after consulting them first |
+| Consulting          | Complete transfer (once the target answers), Cancel (once the user answers the second call)     |
 
 - **Hold names the destination.** `party: "callee"` puts the person the user
   called on hold music; the user's own cell goes quiet. Holding `caller` would
@@ -162,6 +177,42 @@ Once the call has an id, the backend can act on it:
   unanswered, the call is most likely already gone and its `call.end` never
   reached the rig, so the rig ends the call anyway rather than leave one that
   looks live and blocks every new call.
+- **A transfer is a blind transfer of the destination.** `party: "callee"`
+  sends the person the user called on to `to` (an extension or a phone number)
+  and drops the user's cell. The destination's onward conversation is a new
+  call, and the original call gets **no `call.end`**: its last events are
+  `call.transfer`, then `call.command_succeeded`. So the rig ends the call
+  itself on whichever of the two arrives first, showing "Transferred to …". If
+  it waited for `call.end`, the call would look live forever and block every
+  new one. A `call.command_failed` (`invalid_target`, say) means nobody moved,
+  and the call carries on. While a transfer is pending the rig refuses other
+  commands, so nothing can stand in for the outcome that ends the call.
+- **Consult first is an attended transfer, run as a second click-to-call.** The
+  rig holds the destination (a cell's own hold never reaches DialStack, so
+  without it they would hear silence), then places a click-to-call for the user
+  to the target with `related_call` naming the first call. The user's cell
+  rings with a second call, so it needs call waiting; once they answer, the
+  target is dialed.
+  - The consult's `create` outcome is what names its `call_id`, and it arrives
+    before any of that call's own events. Outcomes are therefore routed by the
+    `user_id` in their `metadata`, not by `call_id`.
+  - `call.answered` on the consult means the target picked up, and only then
+    does the app offer Complete transfer.
+  - **Complete transfer** is `bridge` on the first call, with the destination as
+    `party` and the target as `other.party`: both are the `callee` of their
+    call, since the user placed both. The user's two calls end. As with a blind
+    transfer, the first call ends on whichever of `call.transfer` or the
+    `bridge` outcome arrives first. A `call.end` alone is held until one of
+    them says whether the transfer happened. A `call.command_failed`
+    (`bridge_topology_unsupported`, say, when someone other than the target
+    answered) moves nobody, and the user can still cancel.
+  - **Cancel** hangs up the consult and ends when its `call.end` arrives. The
+    destination stays on hold: Resume takes them off it, and the user switches
+    back to the first call on their cell.
+  - If the destination hangs up meanwhile, the first call ends and the consult
+    carries on without it, on the user's cell.
+- **A refused hang-up ends the call anyway.** If DialStack answers that the
+  call is not active, it is already gone and its end never reached the rig.
 - **A command can go unanswered.** A call the platform cannot find reports
   nothing, so the rig gives each command 10 seconds before showing "No
   response".
@@ -256,7 +307,7 @@ register it:
 curl -X POST "$DIALSTACK_API_BASE_URL/v1/webhook_endpoints" \
   -H "Authorization: Bearer $DIALSTACK_SECRET_KEY" -H "DialStack-Account: $DIALSTACK_ACCOUNT" \
   -H "Content-Type: application/json" \
-  -d '{"url":"https://<your-tunnel>/webhooks/dialstack","enabled_events":["call.initiated","call.answered","call.end","call.command_succeeded","call.command_failed"]}'
+  -d '{"url":"https://<your-tunnel>/webhooks/dialstack","enabled_events":["call.initiated","call.answered","call.end","call.transfer","call.command_succeeded","call.command_failed"]}'
 ```
 
 The response is the only place the signing `secret` appears: put it in

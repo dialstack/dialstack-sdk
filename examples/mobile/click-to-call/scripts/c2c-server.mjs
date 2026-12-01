@@ -18,11 +18,18 @@
  *   POST   /users/:id/call/hangup end the user's current call
  *   POST   /users/:id/call/hold   put the other party on hold
  *   POST   /users/:id/call/unhold take them off hold
+ *   POST   /users/:id/call/transfer { to }  send the other party on to `to` (an
+ *                                 extension or a phone number); the user's cell drops
+ *   POST   /users/:id/call/consult { to }  an attended transfer's first step: hold the
+ *                                 other party and ring the user's cell with a second
+ *                                 call, to `to`
+ *   POST   /users/:id/call/complete hand the other party to whoever the consult reached
+ *   POST   /users/:id/call/cancel hang up the consult; the other party stays on hold
  *   WS     /users/:id/call/stream the user's current call, then every change to it
  *
  * And on WEBHOOK_PORT (default 8789), the only port to expose on a tunnel:
  *   POST   /webhooks/dialstack    DialStack's webhook target (call.initiated/answered/end,
- *                                 call.command_succeeded/failed)
+ *                                 call.transfer, call.command_succeeded/failed)
  *
  * Call status is in memory, one call per user: restart and it is gone.
  *
@@ -97,8 +104,11 @@ function mobileProfile(number) {
 
 class ApiError extends Error {
   constructor(status, body) {
-    super(body?.error?.message ?? body?.message ?? `DialStack returned ${status}`);
+    // DialStack answers `{ "error": "…" }`.
+    const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
+    super(message ?? body?.message ?? `DialStack returned ${status}`);
     this.status = status;
+    this.code = body?.code;
   }
 }
 
@@ -304,6 +314,24 @@ const placing = new Set();
 const commands = new Map();
 let lastCommand = 0;
 
+/**
+ * call_id -> events for a call no record knows yet. A consult's id arrives on
+ * its create outcome, and webhooks are not delivered in order, so its
+ * call.answered can come first; it is replayed once the id is bound.
+ */
+const unclaimed = new Map();
+const UNCLAIMED_TTL_MS = 2 * 60_000;
+
+function holdUnclaimed(type, d) {
+  const now = Date.now();
+  for (const [id, events] of unclaimed) {
+    if (now - events[0].at > UNCLAIMED_TTL_MS) unclaimed.delete(id);
+  }
+  const events = unclaimed.get(d.call_id) ?? [];
+  events.push({ type, d, at: now });
+  unclaimed.set(d.call_id, events);
+}
+
 const snapshot = (userId) => JSON.stringify(calls.get(userId) ?? null);
 
 function replace(userId, record) {
@@ -325,6 +353,27 @@ function stopCommand(userId) {
 }
 
 const isCurrentCommand = (userId, token) => commands.get(userId)?.token === token;
+
+/**
+ * Marks the user's call as waiting on a command, and times it out. Pending and
+ * timed BEFORE the request goes out: the outcome webhook can arrive before
+ * DialStack's 202 does. Returns the metadata the request must carry.
+ */
+function track(userId, pending, timeoutMs, onTimeout, patch = {}) {
+  const token = String(++lastCommand);
+  stopCommand(userId);
+  commands.set(userId, {
+    token,
+    timer: setTimeout(() => {
+      if (!isCurrentCommand(userId, token)) return;
+      const entry = commands.get(userId);
+      commands.delete(userId);
+      onTimeout(entry);
+    }, timeoutMs),
+  });
+  update(userId, { pending, error: null, ...patch });
+  return { token, metadata: { user_id: userId, command: token } };
+}
 
 function startCall(userId, to) {
   stopRingTimer(userId);
@@ -355,6 +404,11 @@ function recordFor(callId) {
   return null;
 }
 
+function consultFor(callId) {
+  for (const [userId, call] of calls) if (call.consult?.callId === callId) return userId;
+  return null;
+}
+
 /** Applies one webhook; returns the user whose call it moved, or null. */
 function applyEvent(type, d) {
   if (type === 'call.initiated') {
@@ -364,29 +418,104 @@ function applyEvent(type, d) {
     update(d.user, { phase: 'dialing', callId: d.call_id });
     return d.user;
   }
+  if (type === 'call.command_succeeded' || type === 'call.command_failed') {
+    // Routed by the metadata the rig sent, not by call_id: a consult's outcome
+    // names a call the rig has not seen yet.
+    const userId = d.metadata?.user_id;
+    if (!calls.has(userId) || calls.get(userId).phase === 'ended') return null;
+    return applyOutcome(userId, type === 'call.command_succeeded', d);
+  }
+  const consultOf = consultFor(d.call_id);
+  if (consultOf && calls.get(consultOf).phase !== 'ended') {
+    return applyConsultEvent(consultOf, type, d);
+  }
   const userId = recordFor(d.call_id);
+  if (!userId) {
+    if (d.call_id && CALL_EVENTS.includes(type)) holdUnclaimed(type, d);
+    return null;
+  }
   // Webhooks are not delivered in order, and a retry can arrive late: nothing
   // after call.end may bring the call back.
-  if (!userId || calls.get(userId).phase === 'ended') return null;
+  if (calls.get(userId).phase === 'ended') return null;
+  const pending = calls.get(userId).pending;
   if (type === 'call.answered') {
     if (calls.get(userId).phase !== 'dialing') return null;
     update(userId, { phase: 'connected', connectedAt: d.connected_at ?? d.answered_at });
-  } else if (type === 'call.command_succeeded' || type === 'call.command_failed') {
-    return applyOutcome(userId, type === 'call.command_succeeded', d);
+  } else if (type === 'call.transfer') {
+    // Only our own transfer ends the call. If whoever answered transfers the
+    // user's leg instead, the call goes on and gets its call.end. One that
+    // timed out keeps its target, so a late call.transfer to it still ends it.
+    const { transferTo } = calls.get(userId);
+    const late = !pending && transferTo && sameDestination(transferTo, d.transferred_to);
+    if (pending === 'transfer') endTransferred(userId, d.transferred_to);
+    else if (pending === 'complete' || late) endTransferred(userId);
+    else return null;
   } else if (type === 'call.end') {
-    stopCommand(userId);
-    // A destination that never picks up still ends as `completed`, with a
-    // duration counted from when the user answered their own phone. Report it
-    // as what it was, so no consumer of this record has to know the trick.
-    const connectedAt = d.connected_at ?? calls.get(userId).connectedAt;
-    const noAnswer = !connectedAt && d.status === 'completed';
+    // During a complete this is either the transfer taking this call away or
+    // the destination hanging up as it ran; only the outcome or call.transfer
+    // tells which.
+    if (pending === 'complete') {
+      commands.get(userId).ended = d;
+      return null;
+    }
+    endCall(userId, d);
+  } else {
+    return null;
+  }
+  return userId;
+}
+
+function endCall(userId, d) {
+  stopCommand(userId);
+  // A destination that never picks up still ends as `completed`, with a
+  // duration counted from when the user answered their own phone. Report it
+  // as what it was, so no consumer of this record has to know the trick.
+  const connectedAt = d.connected_at ?? calls.get(userId).connectedAt;
+  const noAnswer = !connectedAt && d.status === 'completed';
+  update(userId, {
+    phase: 'ended',
+    status: noAnswer ? 'no-answer' : d.status,
+    durationSeconds: noAnswer ? undefined : d.duration_seconds,
+    connectedAt,
+    held: false,
+    pending: null,
+    // A consult in progress goes on without this call; the user ends it on
+    // their cell.
+    consult: null,
+  });
+}
+
+const CALL_EVENTS = ['call.answered', 'call.transfer', 'call.end'];
+
+/** The consult's own call: it rings the target, is answered, or ends. */
+function applyConsultEvent(userId, type, d) {
+  const { consult, pending, transferTo } = calls.get(userId);
+  if (type === 'call.answered') {
+    if (consult.phase !== 'dialing') return null;
+    update(userId, { consult: { ...consult, phase: 'connected' } });
+  } else if (type === 'call.transfer' && (pending === 'complete' || (!pending && transferTo))) {
+    endTransferred(userId);
+  } else if (type === 'call.end') {
+    // Completing hangs up the user's side of the consult, but so does the
+    // target hanging up as it runs: the outcome says which.
+    if (pending === 'complete') {
+      commands.get(userId).consultEnded = true;
+      return null;
+    }
+    if (pending === 'cancel') stopCommand(userId);
+    // Cancelled, or the second call ended on its own: the other party is still
+    // on hold. Only Cancel is told apart: the user hanging up on their cell
+    // looks the same as the target hanging up.
+    let error = null;
+    if (pending !== 'cancel') {
+      if (consult.phase === 'connected') error = 'consult_ended';
+      else error = d.status === 'busy' ? 'consult_busy' : 'consult_no_answer';
+    }
     update(userId, {
-      phase: 'ended',
-      status: noAnswer ? 'no-answer' : d.status,
-      durationSeconds: noAnswer ? undefined : d.duration_seconds,
-      connectedAt,
-      held: false,
-      pending: null,
+      consult: null,
+      pending: pending === 'cancel' ? null : pending,
+      error,
+      transferTo: null,
     });
   } else {
     return null;
@@ -402,49 +531,183 @@ function applyEvent(type, d) {
  */
 const VERBS_BY_PHASE = {
   dialing: ['hangup'],
-  connected: ['hangup', 'hold', 'unhold'],
+  connected: ['hangup', 'hold', 'unhold', 'transfer'],
 };
 
-/**
- * Sends hold, unhold or hangup for the user's current call. DialStack answers
- * 202 at once and reports the result later as call.command_succeeded or
- * call.command_failed, so the record carries the verb as `pending` until then.
- * Hold always names the destination (`callee`): the user is on their own cell,
- * so it is the other side that should hear hold music.
- */
-async function sendVerb(userId, verb) {
+/** Refuses a request for the user's call unless `ok` holds. */
+function guard(userId, ok, action) {
   const call = calls.get(userId);
-  if (!call?.callId || !VERBS_BY_PHASE[call.phase]?.includes(verb)) {
+  if (!call?.callId || !ok(call)) {
     throw new ApiError(409, {
-      message: `cannot ${verb} a call that is ${call?.phase ?? 'not placed'}`,
+      message: `cannot ${action} a call that is ${call?.phase ?? 'not placed'}`,
     });
   }
-  const token = String(++lastCommand);
-  const body = { metadata: { user_id: userId, command: token } };
-  if (verb !== 'hangup') body.party = 'callee';
+  // A newer command would take the pending one's token, and then nothing
+  // could settle it.
+  if (call.pending) throw new ApiError(409, { message: `a ${call.pending} is in progress` });
+  return call;
+}
 
-  // Pending and timed BEFORE the request: the outcome webhook can arrive
-  // before DialStack's 202 does.
+/**
+ * Settles a request DialStack refused. A 5xx, or a request lost on the network
+ * (no status), may still have been accepted, so the command stays pending
+ * until its outcome or timeout says.
+ */
+function refused(userId, token, err, settle) {
+  if (!isCurrentCommand(userId, token.token)) return;
+  // `call_not_queued` is the one 5xx known to have placed nothing.
+  const unknown = err.status === undefined || err.status >= 500;
+  if (unknown && settle.waitOn5xx && err.code !== 'call_not_queued') return;
   stopCommand(userId);
-  commands.set(userId, {
-    token,
-    timer: setTimeout(() => {
-      if (!isCurrentCommand(userId, token)) return;
-      commands.delete(userId);
+  settle.then();
+}
+
+/**
+ * Sends hold, unhold, transfer or hangup for the user's current call. DialStack
+ * answers 202 at once and reports the result later as call.command_succeeded or
+ * call.command_failed, so the record carries the verb as `pending` until then.
+ * Hold and transfer always name the destination (`callee`): the user is on
+ * their own cell, so it is the other side that should hear hold music, or be
+ * sent on to `to`.
+ */
+async function sendVerb(userId, verb, to) {
+  const call = guard(userId, (c) => VERBS_BY_PHASE[c.phase]?.includes(verb) && !c.consult, verb);
+  const token = track(
+    userId,
+    verb,
+    COMMAND_TIMEOUT_MS,
+    () => {
       if (verb === 'hangup') endUnconfirmed(userId);
+      // A transfer keeps its target, so a late call.transfer still ends the call.
       else update(userId, { pending: null, error: 'timeout' });
-    }, COMMAND_TIMEOUT_MS),
-  });
-  update(userId, { pending: verb, error: null });
+    },
+    { transferTo: verb === 'transfer' ? to : null }
+  );
+  const body = { metadata: token.metadata };
+  if (verb !== 'hangup') body.party = 'callee';
+  if (verb === 'transfer') body.to = to;
   try {
     await ds('POST', `/v1/calls/${call.callId}/${verb}`, body);
   } catch (err) {
-    if (isCurrentCommand(userId, token)) {
-      stopCommand(userId);
-      update(userId, { pending: null });
-    }
+    refused(userId, token, err, {
+      waitOn5xx: verb === 'transfer',
+      // A hang-up refused as not found or not active means the call is already
+      // gone. Any other error leaves it up.
+      then: () =>
+        verb === 'hangup' && (err.status === 404 || err.status === 409)
+          ? endUnconfirmed(userId)
+          : update(userId, { pending: null, transferTo: null }),
+    });
     throw err;
   }
+}
+
+/**
+ * An attended transfer's first step. The user's cell rings with a second call
+ * placed next to this one (`related_call`), and once they answer, `to` is
+ * dialed. The other party is held first: a cell's own hold never reaches
+ * DialStack, so without this they would hear silence.
+ */
+async function startConsult(userId, to) {
+  const call = guard(userId, (c) => c.phase === 'connected' && !c.consult, 'consult on');
+  if (call.held) return placeConsult(userId, { to, phase: 'calling_you' });
+  const consult = { to, phase: 'holding' };
+  // A hold that goes unanswered may still have happened: offer Resume.
+  const token = track(
+    userId,
+    'consult',
+    COMMAND_TIMEOUT_MS,
+    () => update(userId, { consult: null, pending: null, error: 'timeout', held: true }),
+    { consult, transferTo: null }
+  );
+  try {
+    await ds('POST', `/v1/calls/${call.callId}/hold`, {
+      party: 'callee',
+      metadata: token.metadata,
+    });
+  } catch (err) {
+    refused(userId, token, err, { waitOn5xx: true, then: () => dropConsult(userId) });
+    throw err;
+  }
+}
+
+async function placeConsult(userId, consult) {
+  const call = calls.get(userId);
+  // The create succeeds only once the user answers the second call.
+  const token = track(userId, 'consult', RING_TIMEOUT_MS, () => dropConsult(userId, 'timeout'), {
+    consult,
+    transferTo: null,
+  });
+  try {
+    await ds('POST', '/v1/calls', {
+      user: userId,
+      dial_string: consult.to,
+      find_me_follow_me_key: MOBILE_KEY,
+      related_call: call.callId,
+      metadata: token.metadata,
+    });
+  } catch (err) {
+    refused(userId, token, err, { waitOn5xx: true, then: () => dropConsult(userId) });
+    throw err;
+  }
+}
+
+/** Hands the other party to whoever the consult reached; the user's two calls end. */
+async function completeTransfer(userId) {
+  const call = guard(userId, (c) => c.consult?.phase === 'connected', 'complete a transfer on');
+  const token = track(
+    userId,
+    'complete',
+    COMMAND_TIMEOUT_MS,
+    (entry) => failComplete(userId, entry, 'timeout'),
+    { transferTo: call.consult.to }
+  );
+  try {
+    await ds('POST', `/v1/calls/${call.callId}/bridge`, {
+      party: 'callee',
+      // The consult is a click-to-call too: the user is its caller.
+      other: { call: call.consult.callId, party: 'callee' },
+      metadata: token.metadata,
+    });
+  } catch (err) {
+    refused(userId, token, err, {
+      waitOn5xx: true,
+      then: () => update(userId, { pending: null, transferTo: null }),
+    });
+    throw err;
+  }
+}
+
+/** Hangs up the consult. The other party stays held until the user resumes. */
+async function cancelConsult(userId) {
+  const call = guard(userId, (c) => !!c.consult?.callId, 'cancel the consult on');
+  const token = track(userId, 'cancel', COMMAND_TIMEOUT_MS, () => dropConsult(userId));
+  try {
+    await ds('POST', `/v1/calls/${call.consult.callId}/hangup`, { metadata: token.metadata });
+  } catch (err) {
+    // Refused most likely because the consult is already gone.
+    refused(userId, token, err, { then: () => dropConsult(userId) });
+    throw err;
+  }
+}
+
+/**
+ * A complete that failed or never reported moved nobody. A call that ended
+ * meanwhile really ended: the destination, or the target, hung up as it ran.
+ * After a timeout the target is kept, so a late call.transfer still ends it.
+ */
+function failComplete(userId, entry, error) {
+  if (entry?.ended) return endCall(userId, entry.ended);
+  update(userId, {
+    pending: null,
+    error,
+    transferTo: error === 'timeout' ? calls.get(userId).transferTo : null,
+    ...(entry?.consultEnded ? { consult: null } : {}),
+  });
+}
+
+function dropConsult(userId, error = null) {
+  update(userId, { consult: null, pending: null, error, transferTo: null });
 }
 
 /**
@@ -454,23 +717,67 @@ async function sendVerb(userId, verb) {
  * is still up, the user can hang up on their own phone.
  */
 function endUnconfirmed(userId) {
-  update(userId, { phase: 'ended', held: false, pending: null });
+  update(userId, { phase: 'ended', held: false, pending: null, consult: null });
+}
+
+/**
+ * The user's cell drops and the destination goes on to the target; the
+ * original call gets no call.end. Ended by whichever of call.transfer and the
+ * command's success arrives first.
+ */
+function endTransferred(userId, transferredTo) {
+  stopCommand(userId);
+  update(userId, {
+    phase: 'ended',
+    status: 'transferred',
+    transferTo: transferredTo ?? calls.get(userId).transferTo,
+    held: false,
+    pending: null,
+    consult: null,
+  });
 }
 
 /**
  * A hang-up's success is not the end of the call; call.end is. So it stays
  * pending ("Ending…") until that arrives, and only its failure clears it here.
+ * The same goes for cancelling a consult.
  */
 function applyOutcome(userId, succeeded, d) {
   if (!isCurrentCommand(userId, d.metadata?.command)) return null;
-  if (succeeded && d.verb === 'hangup') return userId;
+  const { pending, consult } = calls.get(userId);
+  if (succeeded && (pending === 'hangup' || pending === 'cancel')) return userId;
+  const entry = commands.get(userId);
   stopCommand(userId);
-  if (!succeeded && d.verb === 'hangup') {
+  if (pending === 'consult') {
+    if (!succeeded) dropConsult(userId, d.reason ?? 'failed');
+    else if (d.verb === 'hold') {
+      update(userId, { held: true });
+      placeConsult(userId, { ...consult, phase: 'calling_you' }).catch((err) => {
+        // Unless DialStack may have placed it anyway (a 5xx), and it is still pending.
+        if (!commands.has(userId)) update(userId, { error: err.message });
+      });
+    } else {
+      // The user answered the second call and the target is being dialed.
+      update(userId, {
+        pending: null,
+        consult: { ...consult, callId: d.call_id, phase: 'dialing' },
+      });
+      const early = unclaimed.get(d.call_id) ?? [];
+      unclaimed.delete(d.call_id);
+      for (const e of early) applyEvent(e.type, e.d);
+    }
+  } else if (pending === 'cancel') {
+    dropConsult(userId);
+  } else if (!succeeded && pending === 'hangup') {
     endUnconfirmed(userId);
+  } else if (succeeded && (pending === 'transfer' || pending === 'complete')) {
+    endTransferred(userId, d.transferred_to);
+  } else if (pending === 'complete') {
+    failComplete(userId, entry, d.reason ?? 'failed');
   } else if (!succeeded) {
-    update(userId, { pending: null, error: d.reason ?? 'failed' });
+    update(userId, { pending: null, error: d.reason ?? 'failed', transferTo: null });
   } else {
-    update(userId, { pending: null, held: d.verb === 'hold' });
+    update(userId, { pending: null, held: pending === 'hold' });
   }
   return userId;
 }
@@ -482,7 +789,8 @@ function send(res, status, body) {
 
 const MOBILE_PATH = /^\/users\/(user_[a-z0-9]+)\/mobile$/;
 const CALL_STREAM_PATH = /^\/users\/(user_[a-z0-9]+)\/call\/stream$/;
-const CALL_VERB_PATH = /^\/users\/(user_[a-z0-9]+)\/call\/(hangup|hold|unhold)$/;
+const CALL_VERB_PATH =
+  /^\/users\/(user_[a-z0-9]+)\/call\/(hangup|hold|unhold|transfer|consult|complete|cancel)$/;
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -557,7 +865,19 @@ const server = createServer(async (req, res) => {
 
     const verb = url.pathname.match(CALL_VERB_PATH);
     if (verb && req.method === 'POST') {
-      await sendVerb(verb[1], verb[2]);
+      const [, userId, action] = verb;
+      let to;
+      if (action === 'transfer' || action === 'consult') {
+        to = (await readJson(req)).to;
+        if (typeof to !== 'string' || !to.trim()) {
+          return send(res, 400, { error: 'to is required: an extension or a phone number' });
+        }
+        to = to.trim();
+      }
+      if (action === 'consult') await startConsult(userId, to);
+      else if (action === 'complete') await completeTransfer(userId);
+      else if (action === 'cancel') await cancelConsult(userId);
+      else await sendVerb(userId, action, to);
       return send(res, 202);
     }
 

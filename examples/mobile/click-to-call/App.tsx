@@ -12,11 +12,15 @@ import { useShownCall } from './src/hooks/useShownCall';
 import { formatForDisplay } from './src/phone';
 import {
   clickToCall,
+  cancelConsult,
+  completeTransfer,
+  consultCall,
   controlCall,
   getMobileProfile,
   removeMobileNumber,
   setInboundToCell,
   setMobileNumber,
+  transferCall,
   type CallVerb,
   type MobileProfile,
   type RigUser,
@@ -74,6 +78,30 @@ function Home({ user, onSignOut }: { user: RigUser; onSignOut: () => void }) {
     },
     [user.id]
   );
+
+  const transfer = useCallback(
+    (to: string) => {
+      transferCall(user.id, to).catch((err: Error) =>
+        Alert.alert('Couldn’t transfer', err.message)
+      );
+    },
+    [user.id]
+  );
+
+  const consult = useCallback(
+    (to: string) => {
+      consultCall(user.id, to).catch((err: Error) => Alert.alert('Couldn’t consult', err.message));
+    },
+    [user.id]
+  );
+
+  const complete = useCallback(() => {
+    completeTransfer(user.id).catch((err: Error) => Alert.alert('Couldn’t transfer', err.message));
+  }, [user.id]);
+
+  const cancel = useCallback(() => {
+    cancelConsult(user.id).catch((err: Error) => Alert.alert('Couldn’t hang up', err.message));
+  }, [user.id]);
 
   const callContact = useCallback(
     (contact: Contact) => {
@@ -167,6 +195,10 @@ function Home({ user, onSignOut }: { user: RigUser; onSignOut: () => void }) {
             call={call}
             onCall={place}
             onControl={control}
+            onTransfer={transfer}
+            onConsult={consult}
+            onComplete={complete}
+            onCancelConsult={cancel}
             onClose={dismiss}
           />
         </View>
