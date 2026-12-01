@@ -111,7 +111,7 @@ DialStack ──webhook──▶ your backend ──WebSocket──▶ app
 | ------------------------------------------------ | ------------------------------------------------- | ----------------------------------------------- |
 | _(your `202`)_                                   | the user's cell is ringing                        | Calling your phone…                             |
 | `call.initiated`                                 | they answered; the destination is being dialed    | Dialing …                                       |
-| `call.answered`                                  | the destination picked up                         | Connected, with a timer from `connected_at`     |
+| `call.answered` with `connected_at` set          | the destination picked up                         | Connected, with a timer from `connected_at`     |
 | `call.end`                                       | the call is over                                  | `status`, and `duration_seconds` once connected |
 | `call.transfer`                                  | the destination was handed to the transfer target | Transferred to …                                |
 | `call.command_succeeded` / `call.command_failed` | a command took effect, or didn't                  | the button settles, or the reason shows         |
@@ -218,6 +218,10 @@ Once the call has an id, the backend can act on it:
   response".
 - **Webhooks can arrive out of order.** Once `call.end` has arrived, nothing
   later brings the call back, and `call.answered` only counts while dialing.
+- **Answered is not connected.** A call can be answered without anyone picking
+  up, by a voicemail greeting for instance; its `call.answered` has a null
+  `connected_at`. The rig stays on "Dialing" for it, since there is no one to
+  hold.
 - **Nothing can be sent while the user's cell rings.** The call id only arrives
   with `call.initiated`, when they answer. Declining on the phone is the way to
   cancel.

@@ -439,8 +439,11 @@ function applyEvent(type, d) {
   if (calls.get(userId).phase === 'ended') return null;
   const pending = calls.get(userId).pending;
   if (type === 'call.answered') {
-    if (calls.get(userId).phase !== 'dialing') return null;
-    update(userId, { phase: 'connected', connectedAt: d.connected_at ?? d.answered_at });
+    // A call can be answered without connecting anyone, by a voicemail greeting
+    // for instance. Hold needs a party on the other end, so only a connection
+    // moves the call on.
+    if (calls.get(userId).phase !== 'dialing' || !d.connected_at) return null;
+    update(userId, { phase: 'connected', connectedAt: d.connected_at });
   } else if (type === 'call.transfer') {
     // Only our own transfer ends the call. If whoever answered transfers the
     // user's leg instead, the call goes on and gets its call.end. One that
