@@ -395,6 +395,12 @@ export interface AccountCreateParamsBase {
    * needs Canada enabled for your platform; contact DialStack.
    */
   country?: AccountCountry;
+  /**
+   * Email the owner an invitation to sign in, set a password and finish
+   * onboarding, as the portal's **Create & send invite** does. Omit to send it
+   * later from the account's Onboarding card.
+   */
+  send_onboarding_invite?: boolean;
 }
 
 /**
