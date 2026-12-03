@@ -1180,16 +1180,41 @@ export type CallBlockedReason =
  * correspond to any single leg.
  *
  * The record is lifecycle-spanning: it can be retrieved while the call is still
- * live, in which case it is a sparse projection. `status`, `to_label`,
- * `ended_at`, `duration_seconds`, `answered_at`, `connected_at`,
- * `hangup_cause`, `summary`, and `recording_url` are null until the call
- * completes, and `quality_metrics` is empty. `to_number` is present live for
+ * live, in which case it is a sparse projection: its identity, numbers,
+ * direction and start time, and who is on it (`caller` and `callee`).
+ * `status`, `to_label`, `ended_at`, `duration_seconds`, `answered_at`,
+ * `connected_at`, `hangup_cause`, `summary`, and `recording_url` are null
+ * until the call completes, and `quality_metrics` is empty. `to_number` is present live for
  * outbound and internal calls but null for inbound ones, whose routed
  * destination is resolved later.
  */
 export interface CallLog {
   object: 'call';
   id: string;
+  /**
+   * The call's caller: the side the call started from. It stays the caller for
+   * the whole call, whatever happens on the other side. On an inbound call it
+   * is the outside caller, and on a call placed from a phone, the user who
+   * placed it. A click-to-call (`calls.create()`) is placed by its user, whose
+   * phone rings first, so that user is its caller. A call opened for a party
+   * who was transferred or parked has that party as its caller, and keeps the
+   * direction of the call they left, so an outbound call can have an outside
+   * caller. The call actions name this party `party: 'caller'`. Present while
+   * the call is in progress; null on a finished call.
+   */
+  caller: CallParty | null;
+  /**
+   * Whoever is connected to the caller now: one of the account's users, an
+   * outside number, or a voice app's audio attached with the `attach` action.
+   * The call actions name this party `party: 'callee'`. It follows the call:
+   * after a transfer or a pickup from a park slot it names the new party, so it
+   * is not always who the call dialed (`to_number`). Null while nothing is
+   * connected to the caller, for example while the call rings, waits in a park
+   * slot, plays a greeting or menu, waits in a queue or is in voicemail, and on
+   * a finished call. A callee whose `user` is null is connected but isn't one
+   * of the account's users.
+   */
+  callee: CallParty | null;
   user: string | null;
   endpoint: string | null;
   /**
@@ -1262,6 +1287,15 @@ export interface CallLog {
   /** Signed recording download URL, valid for 10 minutes. */
   recording_url: string | null;
   quality_metrics: QualityMetricLeg[];
+}
+
+/** One side of a call in progress. */
+export interface CallParty {
+  /**
+   * The account's user on this side, or null when the party isn't one of the
+   * account's users, such as an outside number or a voice app's audio.
+   */
+  user: string | null;
 }
 
 export type CallExpand = 'did' | 'remote_number';
@@ -1507,7 +1541,14 @@ export interface Recording {
   expires_at: string;
 }
 
-/** Which audio channel(s) a listener streams. */
+/**
+ * Which audio channel(s) a listener streams, named after the call's parties:
+ * - `caller`: what the call's `caller` says.
+ * - `callee`: everything the call's `caller` hears: the `callee` connected now,
+ *   plus ringback, greetings and music on hold. After a transfer, that is the
+ *   new party.
+ * - `both`: both channels, delivered as separate tagged messages.
+ */
 export type ListenerChannel = 'caller' | 'callee' | 'both';
 
 /**
@@ -3519,8 +3560,34 @@ export interface ParkSlotPresence {
   parked_call: ParkedCall | null;
 }
 
-/** Any presentity a presence response can carry, discriminated by `object`. */
+/**
+ * A call in progress, as `calls.retrieve` returns it while the call goes on.
+ * Its `id` is what the call actions take.
+ */
+export type CallPresence = CallLog;
+
+/**
+ * A user's or a park slot's presence, discriminated by `object`. A list read
+ * with `calls: true` carries `CallPresence` items too.
+ */
 export type PresenceItem = UserPresenceItem | ParkSlotPresence;
+
+/**
+ * `presence.list`: with `calls: true` the list carries the calls in progress
+ * beside the users and park slots.
+ */
+export interface PresenceList {
+  // Any `calls` given, a variable included, may carry calls; leaving it out
+  // keeps the type a read without calls always had.
+  (
+    params: PresenceListParams & { calls: boolean },
+    options: RequestOptions & { dialstackAccount: string }
+  ): Promise<ListResponse<PresenceItem | CallPresence>>;
+  (
+    params: PresenceListParams,
+    options: RequestOptions & { dialstackAccount: string }
+  ): Promise<ListResponse<PresenceItem>>;
+}
 
 export interface PresenceListParams {
   /** The bounded set of users to read presence for. Capped per request. */
@@ -3540,6 +3607,11 @@ export interface PresenceListParams {
    * occupied slots.
    */
   parkSlotNumbers?: number[];
+  /**
+   * Set true to include every call in progress in the account, oldest first.
+   * Each is the same object `calls.retrieve` returns while the call goes on.
+   */
+  calls?: boolean;
 }
 
 /** Handlers for a park-slot subscription. All optional. */
@@ -3568,6 +3640,39 @@ export interface ParkSlotSubscriptionHandlers {
 
 /** A live park-slot subscription. Call `close()` to stop it. */
 export interface ParkSlotSubscription {
+  close: () => void;
+}
+
+/** Handlers for a subscription to the calls in progress. All optional. */
+export interface CallSubscriptionHandlers {
+  /**
+   * Every call in progress, delivered on connect and again after every
+   * reconnect. Replace whatever you had wholesale rather than merging.
+   */
+  onSnapshot?: (calls: CallPresence[]) => void;
+  /**
+   * One call's whole new state. It supersedes what you had; a call you have not
+   * seen is a new call. Drop the call when its `ended_at` is set: that is its
+   * last frame.
+   */
+  onCall?: (call: CallPresence) => void;
+  /**
+   * The server ended the subscription and a reconnect is needed — `reason` is
+   * why. Recovery is the same in every case: reconnect and take the fresh
+   * snapshot. Not called when you close the subscription yourself.
+   */
+  onTerminated?: (reason: string) => void;
+  /**
+   * Transport, refusal or parse failure. The subscription reconnects on
+   * backoff, except after a `DialStackAuthenticationError` (401) or
+   * `DialStackPermissionError` (403): a rejected credential does not recover
+   * on retry, so the subscription stops and is no longer live.
+   */
+  onError?: (error: Error) => void;
+}
+
+/** A live subscription to the calls in progress. Call `close()` to stop it. */
+export interface CallSubscription {
   close: () => void;
 }
 
@@ -4054,20 +4159,13 @@ export class DialStack {
   }
 
   /**
-   * Opens the park-slot event stream and dispatches frames to the handlers,
-   * reconnecting until closed.
-   *
-   * Uses fetch rather than EventSource because EventSource cannot set an
-   * Authorization header. Every reconnect re-reads the snapshot, which is what
-   * makes recovery from any gap a complete resync rather than a merge.
+   * Opens the park-slot event stream and dispatches frames to the handlers;
+   * see `_subscribePresence`.
    */
   private _subscribeParkSlots(
     handlers: ParkSlotSubscriptionHandlers,
     options: RequestOptions & { dialstackAccount: string } & ParkSlotSubscriptionOptions
   ): ParkSlotSubscription {
-    let closed = false;
-    let controller: AbortController | null = null;
-
     // `all` and specific slots are mutually exclusive server-side (they disagree
     // about whether free slots are emitted), so send one or the other.
     const query = new URLSearchParams();
@@ -4078,6 +4176,39 @@ export class DialStack {
     } else {
       query.set('park_slot[]', 'all');
     }
+    return this._subscribePresence(query, options.dialstackAccount, handlers.onError, (frame) =>
+      dispatchParkSlotFrame(frame, handlers)
+    );
+  }
+
+  /** Opens the calls-in-progress stream; see `_subscribePresence`. */
+  private _subscribeCalls(
+    handlers: CallSubscriptionHandlers,
+    options: RequestOptions & { dialstackAccount: string }
+  ): CallSubscription {
+    const query = new URLSearchParams({ 'call[]': 'all' });
+    return this._subscribePresence(query, options.dialstackAccount, handlers.onError, (frame) =>
+      dispatchCallFrame(frame, handlers)
+    );
+  }
+
+  /**
+   * Opens a presence event stream for query and passes each frame to dispatch,
+   * reconnecting until closed.
+   *
+   * Uses fetch rather than EventSource because EventSource cannot set an
+   * Authorization header. Every reconnect re-reads the snapshot, which is what
+   * makes recovery from any gap a complete resync rather than a merge.
+   */
+  private _subscribePresence(
+    query: URLSearchParams,
+    dialstackAccount: string,
+    onError: ((error: Error) => void) | undefined,
+    dispatch: (frame: string) => void
+  ): { close: () => void } {
+    let closed = false;
+    let controller: AbortController | null = null;
+    const handlers = { onError };
     const url = `${this._apiUrl}/v1/presence?${query.toString()}`;
 
     const run = async (): Promise<void> => {
@@ -4091,7 +4222,7 @@ export class DialStack {
           const response = await fetch(url, {
             headers: {
               Authorization: `Bearer ${this._apiKey}`,
-              'DialStack-Account': options.dialstackAccount,
+              'DialStack-Account': dialstackAccount,
               'User-Agent': this.getUserAgent(),
               Accept: 'text/event-stream',
             },
@@ -4136,7 +4267,7 @@ export class DialStack {
           }
 
           backoffMs = 1000;
-          await this._consumeParkSlotStream(response.body, handlers);
+          await this._consumePresenceStream(response.body, dispatch);
         } catch (error) {
           if (closed || (error as Error)?.name === 'AbortError') {
             return;
@@ -4163,9 +4294,9 @@ export class DialStack {
   }
 
   /** Reads SSE frames off a response body until it ends. */
-  private async _consumeParkSlotStream(
+  private async _consumePresenceStream(
     body: ReadableStream<Uint8Array>,
-    handlers: ParkSlotSubscriptionHandlers
+    dispatch: (frame: string) => void
   ): Promise<void> {
     const reader = body.getReader();
     const decoder = new TextDecoder();
@@ -4182,7 +4313,7 @@ export class DialStack {
       // The trailing element is an incomplete frame; keep it for the next read.
       buffer = frames.pop() ?? '';
       for (const frame of frames) {
-        dispatchParkSlotFrame(frame, handlers);
+        dispatch(frame);
       }
     }
   }
@@ -4824,13 +4955,13 @@ export class DialStack {
      * set is capped per request; if any user cannot be resolved or read, the
      * whole request fails rather than returning a partial result.
      */
-    list: (
+    list: ((
       params: PresenceListParams,
       options: RequestOptions & { dialstackAccount: string }
-    ): Promise<ListResponse<PresenceItem>> => {
+    ): Promise<ListResponse<PresenceItem | CallPresence>> => {
       const path = `/v1/presence?${presenceQuery(params).toString()}`;
       return this._request('GET', path, undefined, options);
-    },
+    }) as PresenceList,
 
     /**
      * Subscribe to the account's park slots.
@@ -4853,6 +4984,27 @@ export class DialStack {
       handlers: ParkSlotSubscriptionHandlers,
       options: RequestOptions & { dialstackAccount: string } & ParkSlotSubscriptionOptions
     ): ParkSlotSubscription => this._subscribeParkSlots(handlers, options),
+
+    /**
+     * Subscribe to the account's calls in progress.
+     *
+     * Every call in progress arrives immediately via `onSnapshot`, then one
+     * `onCall` per change, carrying the call's whole new state. Frames carry
+     * state, not transitions: apply them in arrival order and the newest wins.
+     * A call's last frame has `ended_at` set; drop the call then. Its final
+     * `status` and `hangup_cause` may still be null on that frame: read them
+     * afterwards from `calls.retrieve`.
+     *
+     * Reconnects automatically, and every reconnect delivers a fresh snapshot —
+     * a complete resync, so there is no sequence number to track. If the server
+     * can no longer verify call state it ends the subscription rather than let it
+     * drift silently; `onTerminated` reports why, and the reconnect that follows
+     * repairs it.
+     */
+    subscribeCalls: (
+      handlers: CallSubscriptionHandlers,
+      options: RequestOptions & { dialstackAccount: string }
+    ): CallSubscription => this._subscribeCalls(handlers, options),
   };
 
   phoneNumbers = {
@@ -6560,11 +6712,14 @@ function presenceQuery(params: PresenceListParams): URLSearchParams {
   } else if (params.parkSlots) {
     query.append('park_slot[]', 'all');
   }
+  if (params.calls) {
+    query.append('call[]', 'all');
+  }
   return query;
 }
 
-/** Parses one SSE frame and calls the matching handler. */
-function dispatchParkSlotFrame(frame: string, handlers: ParkSlotSubscriptionHandlers): void {
+/** One SSE frame's event name and data, or null for a frame that has neither. */
+function parseFrame(frame: string): { event: string; data: string } | null {
   let event = '';
   let data = '';
   for (const line of frame.split('\n')) {
@@ -6575,9 +6730,45 @@ function dispatchParkSlotFrame(frame: string, handlers: ParkSlotSubscriptionHand
     }
     // ':' comment lines (heartbeats) and 'retry:' are ignored.
   }
-  if (!event || !data) {
+  return event && data ? { event, data } : null;
+}
+
+/** Parses one call SSE frame and calls the matching handler. */
+function dispatchCallFrame(frame: string, handlers: CallSubscriptionHandlers): void {
+  const parsedFrame = parseFrame(frame);
+  if (!parsedFrame) {
     return;
   }
+  try {
+    const parsed = JSON.parse(parsedFrame.data);
+    switch (parsedFrame.event) {
+      case 'snapshot':
+        handlers.onSnapshot?.(
+          ((parsed.data ?? []) as (PresenceItem | CallPresence)[]).filter(
+            (item): item is CallPresence => item.object === 'call'
+          )
+        );
+        break;
+      case 'call':
+        handlers.onCall?.(parsed as CallPresence);
+        break;
+      case 'terminated':
+        handlers.onTerminated?.(String(parsed.reason ?? ''));
+        break;
+      // 'connected' carries no state and needs no handler.
+    }
+  } catch (error) {
+    handlers.onError?.(error instanceof Error ? error : new Error(String(error)));
+  }
+}
+
+/** Parses one park-slot SSE frame and calls the matching handler. */
+function dispatchParkSlotFrame(frame: string, handlers: ParkSlotSubscriptionHandlers): void {
+  const parsedFrame = parseFrame(frame);
+  if (!parsedFrame) {
+    return;
+  }
+  const { event, data } = parsedFrame;
 
   try {
     const parsed = JSON.parse(data);
