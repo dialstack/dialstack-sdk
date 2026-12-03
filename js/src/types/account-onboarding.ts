@@ -188,6 +188,13 @@ export type TosVariant = 'standard' | 'hipaa';
 /** The country an account is in. */
 export type AccountCountry = 'US' | 'CA';
 
+/**
+ * The currency an account is priced and billed in. A US account is `USD`; a
+ * Canadian one is `CAD` or `USD`. Set when the account is created and never
+ * changed.
+ */
+export type AccountCurrency = 'USD' | 'CAD';
+
 export interface Account {
   id: string;
   name?: string | null;
@@ -205,6 +212,11 @@ export interface Account {
    * numbers.
    */
   country?: AccountCountry;
+  /**
+   * What the account is priced and billed in: `USD` or `CAD`. Set when the
+   * account is created and never changed. Every amount on the account is in it.
+   */
+  currency?: AccountCurrency;
   config: AccountConfig;
   /** True when the account has completed every onboarding step. */
   onboarding_complete: boolean;
@@ -288,6 +300,8 @@ export interface UpdateAccountRequest {
  * customer must read {@link EffectivePricing} instead.
  */
 export interface AccountPricing {
+  /** The account's currency, which every rate is in. Read-only. */
+  currency?: AccountCurrency;
   per_user_rate: number | null;
   per_did_rate: number | null;
   per_voiceai_location_rate: number | null;
@@ -296,6 +310,21 @@ export interface AccountPricing {
    * decimal string (`"1.9"`). Optional on a write: omitted keeps the current rate.
    */
   toll_free_minute_rate_decimal?: string;
+}
+
+/**
+ * DialStack's cost-recovery fees, charged on top of the rates and fixed by
+ * DialStack, in cents per month of the account's currency. Show them beside the
+ * rates: in Canada they must appear next to any price, never folded into it.
+ */
+export interface RecoveryFees {
+  /** Regulatory Cost Recovery Fee, per user. */
+  regulatory_per_user: number;
+  /**
+   * Per phone number provisioned for emergency calling: the "VoIP E-911
+   * Service Fee" on a US account, the "9-1-1 Service Fee" on a Canadian one.
+   */
+  emergency_per_number: number;
 }
 
 /**
@@ -312,6 +341,15 @@ export interface AccountPricing {
  */
 export interface EffectivePricing {
   object: 'effective_pricing';
+  /** The account's currency. Every amount here is in cents of it. */
+  currency?: AccountCurrency;
+  /**
+   * The account's country. A price quoted to a Canadian account shows its
+   * cost-recovery fees beside it, including when it is billed in USD.
+   */
+  country?: AccountCountry;
+  /** DialStack's cost-recovery fees, in the account's currency. */
+  recovery_fees?: RecoveryFees;
   per_user_rate: number;
   per_did_rate: number;
   /**

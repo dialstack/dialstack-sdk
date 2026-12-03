@@ -23,6 +23,8 @@ function renderGate(opts?: {
   effectivePricing?: EffectivePricing | null;
   instanceOverrides?: Record<string, unknown>;
   canAccept?: boolean;
+  country?: 'US' | 'CA';
+  locale?: typeof defaultLocale;
 }) {
   const instance = createMockInstance(opts?.instanceOverrides);
   const tos: Tos = { ...(mockTos as Tos), ...opts?.tos };
@@ -34,7 +36,8 @@ function renderGate(opts?: {
       <SsaAcceptanceGate
         tos={tos}
         effectivePricing={pricing}
-        locale={defaultLocale}
+        country={opts?.country}
+        locale={opts?.locale ?? defaultLocale}
         canAccept={opts?.canAccept}
         onAccepted={onAccepted}
       />
@@ -56,9 +59,11 @@ describe('SsaAcceptanceGate', () => {
     // says $99.00 in this fixture, so quoting the agreed schedule fails here.
     expect(screen.getByText(/\$15\.00/)).toBeInTheDocument();
     expect(screen.queryByText(/\$99\.00/)).not.toBeInTheDocument();
-    // The one-time set-up fee is shown with the rates, never as a monthly one.
+    // The set-up fee is listed under One-time, never as a monthly rate.
+    expect(screen.getByText(ssa.monthly)).toBeInTheDocument();
+    expect(screen.getByText(ssa.oneTime)).toBeInTheDocument();
     expect(screen.getByText(ssa.setupFee)).toBeInTheDocument();
-    expect(screen.getByText('$12.00 one-time')).toBeInTheDocument();
+    expect(screen.getByText('$12.00')).toBeInTheDocument();
     // The full agreement is rendered inline (not embedded from a URL).
     const region = screen.getByRole('region', { name: ssa.agreementLabel });
     expect(region.textContent).toContain('Emergency Calls (911)');
@@ -301,5 +306,80 @@ describe('SsaAcceptanceGate — Managed VoiceAI rate', () => {
     });
     expect(screen.getByText(defaultLocale.accountOnboarding.ssa.perAiLocation)).toBeInTheDocument();
     expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
+  });
+});
+
+// ============================================================================
+// Canadian accounts
+// ============================================================================
+//
+// A CAD account is shown its rates in Canadian dollars. Every Canadian account
+// sees the cost-recovery fees beside the rates, and one billed in USD is told
+// its cost in Canadian dollars moves with the exchange rate.
+describe('SsaAcceptanceGate — Canadian accounts', () => {
+  const fees = { regulatory_per_user: 175, emergency_per_number: 65 };
+
+  it('shows a CAD account its rates, set-up fee and fees in Canadian dollars', () => {
+    renderGate({
+      country: 'CA',
+      tos: { service_setup_fee: 1900 },
+      effectivePricing: { ...mockEffectivePricing, currency: 'CAD', recovery_fees: fees },
+    });
+    expect(screen.getByText('CA$19.00')).toBeInTheDocument();
+    // Each fee sits inside the row of the rate it is charged with, at the
+    // rate's own size.
+    const userRow = screen.getByText(ssa.perUser).closest('.ssa-pricing-item');
+    expect(userRow?.textContent).toContain('CA$15.00');
+    expect(userRow?.textContent).toContain(`${ssa.regulatoryFee}CA$1.75`);
+    const numberRow = screen.getByText(ssa.perNumber).closest('.ssa-pricing-item');
+    expect(numberRow?.textContent).toContain('CA$2.00');
+    expect(numberRow?.textContent).toContain(`${ssa.emergencyFeeCanada}CA$0.65`);
+    expect(screen.queryByText(ssa.usdNotice)).not.toBeInTheDocument();
+  });
+
+  it('tells a Canadian account billed in USD about the exchange rate', () => {
+    renderGate({
+      country: 'CA',
+      effectivePricing: {
+        ...mockEffectivePricing,
+        currency: 'USD',
+        recovery_fees: { regulatory_per_user: 145, emergency_per_number: 50 },
+      },
+    });
+    expect(screen.getByText(ssa.usdNotice)).toBeInTheDocument();
+    expect(screen.getByText(ssa.perUser).closest('.ssa-pricing-item')?.textContent).toContain(
+      `${ssa.regulatoryFee}$1.45`
+    );
+  });
+
+  it('shows a US account neither the fees nor the notice', () => {
+    renderGate({
+      effectivePricing: {
+        ...mockEffectivePricing,
+        currency: 'USD',
+        recovery_fees: { regulatory_per_user: 145, emergency_per_number: 50 },
+      },
+    });
+    expect(screen.queryByText(ssa.regulatoryFee)).not.toBeInTheDocument();
+    expect(screen.getByText('$15.00')).toBeInTheDocument();
+    expect(screen.queryByText(ssa.usdNotice)).not.toBeInTheDocument();
+  });
+});
+
+describe('SsaAcceptanceGate — deprecated pricing suffixes', () => {
+  it('appends the suffixes a host still sets in its locale', () => {
+    const locale = {
+      ...defaultLocale,
+      accountOnboarding: {
+        ...defaultLocale.accountOnboarding,
+        ssa: { ...ssa, perMonthSuffix: '/mo', oneTimeSuffix: ' one-time' },
+      },
+    };
+    renderGate({ locale });
+    // NEXT MAJOR: the suffixes are removed; expect the bare '$15.00' and '$12.00'.
+    expect(screen.getByText('$15.00/mo')).toBeInTheDocument();
+    expect(screen.getByText('$12.00 one-time')).toBeInTheDocument();
+    // A dash stays a dash: no suffix on a rate that was never agreed.
+    expect(screen.queryByText('—/mo')).not.toBeInTheDocument();
   });
 });

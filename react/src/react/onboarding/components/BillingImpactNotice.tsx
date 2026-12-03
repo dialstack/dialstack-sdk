@@ -9,6 +9,7 @@
  */
 
 import React from 'react';
+import { defaultMoneyLocale } from '@dialstack/sdk-js/pure';
 import { useOnboarding } from '../OnboardingContext';
 import { ReceiptIcon } from './icons';
 
@@ -38,7 +39,7 @@ export const BillingImpactNotice: React.FC<BillingImpactNoticeProps> = ({
   count,
   variant = 'action',
 }) => {
-  const { dialstack, pricing, locale, formatting } = useOnboarding();
+  const { dialstack, pricing, locale, formatting, account } = useOnboarding();
   const copy = locale.accountOnboarding.billing;
 
   // The rates in force. The account may also have a rate change agreed for next
@@ -61,10 +62,23 @@ export const BillingImpactNotice: React.FC<BillingImpactNoticeProps> = ({
     }
 
     const money = (cents: number) =>
-      new Intl.NumberFormat(formatting?.dateLocale ?? 'en-US', {
+      new Intl.NumberFormat(formatting?.dateLocale ?? defaultMoneyLocale(), {
         style: 'currency',
-        currency: 'USD',
+        currency: pricing?.currency ?? 'USD',
       }).format(cents / 100);
+
+    // Canadian pricing rules: the fee this resource carries appears with its
+    // price, and an account billed in USD is told its cost varies with the
+    // exchange rate.
+    const canadianFeeLines = (): string[] => {
+      const fees = pricing?.recovery_fees;
+      if (account?.country !== 'CA' || !fees) return [];
+      const fee = resource === 'userSeat' ? fees.regulatory_per_user : fees.emergency_per_number;
+      return [
+        fill(copy.feeCanada[resource], { fee: money(fee) }),
+        ...(pricing?.currency === 'USD' ? [copy.usdNotice] : []),
+      ];
+    };
 
     if (variant === 'rate') {
       return (
@@ -75,6 +89,7 @@ export const BillingImpactNotice: React.FC<BillingImpactNoticeProps> = ({
           <div>
             {[
               copy.rateDetail[resource],
+              ...canadianFeeLines(),
               ...(resource === 'phoneNumber' ? [copy.startsOnActivation] : []),
               copy.taxesAndFees,
             ].join(' ')}
@@ -91,6 +106,7 @@ export const BillingImpactNotice: React.FC<BillingImpactNoticeProps> = ({
         <div>
           {[
             fill(plural(copy.detail[resource], count), { count, rate: money(rate) }),
+            ...canadianFeeLines(),
             ...(resource === 'phoneNumber' ? [copy.startsOnActivation] : []),
             copy.taxesAndFees,
           ].join(' ')}

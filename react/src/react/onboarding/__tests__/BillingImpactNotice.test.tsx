@@ -5,7 +5,11 @@
  */
 import React from 'react';
 import { screen } from '@testing-library/react';
-import { renderWithOnboarding } from '../__test-helpers__/onboarding';
+import {
+  mockAccount,
+  mockEffectivePricing,
+  renderWithOnboarding,
+} from '../__test-helpers__/onboarding';
 import { BillingImpactNotice } from '../components/BillingImpactNotice';
 import { TeamMembers } from '../steps/users/TeamMembers';
 
@@ -68,5 +72,44 @@ describe('onboarding BillingImpactNotice', () => {
     await renderWithOnboarding(<TeamMembers onBack={() => {}} onDone={() => {}} />);
     expect(text()).toContain('$15.00/month per user seat');
     expect(text()).not.toContain('1 user seat');
+  });
+});
+
+// Canadian pricing rules: the fee the resource carries sits beside its price.
+describe('onboarding BillingImpactNotice — Canadian accounts', () => {
+  const canadian = { ...mockAccount, country: 'CA' } as typeof mockAccount;
+  const cad = {
+    ...mockEffectivePricing,
+    currency: 'CAD',
+    recovery_fees: { regulatory_per_user: 175, emergency_per_number: 65 },
+  } as typeof mockEffectivePricing;
+
+  it('names the Regulatory Cost Recovery Fee beside a seat price', async () => {
+    await renderWithOnboarding(<BillingImpactNotice resource="userSeat" count={1} />, {
+      pricing: cad,
+      sharedData: { account: canadian },
+    });
+    expect(text()).toContain('1 user seat at CA$15.00 per month.');
+    expect(text()).toContain(
+      'Plus the Regulatory Cost Recovery Fee of CA$1.75 per user per month.'
+    );
+  });
+
+  it('names the 9-1-1 Service Fee beside a number price', async () => {
+    await renderWithOnboarding(<BillingImpactNotice resource="phoneNumber" count={2} />, {
+      pricing: cad,
+      sharedData: { account: canadian },
+    });
+    expect(text()).toContain('Plus the 9-1-1 Service Fee of CA$0.65 per number per month.');
+  });
+
+  it('adds nothing for a US account', async () => {
+    await renderWithOnboarding(<BillingImpactNotice resource="userSeat" count={1} />, {
+      pricing: {
+        ...mockEffectivePricing,
+        recovery_fees: { regulatory_per_user: 145, emergency_per_number: 50 },
+      } as typeof mockEffectivePricing,
+    });
+    expect(text()).not.toContain('Regulatory Cost Recovery Fee');
   });
 });

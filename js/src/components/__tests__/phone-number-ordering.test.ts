@@ -298,7 +298,9 @@ describe('PhoneNumberOrdering toll-free search', () => {
     const instance = makeInstance(jest.fn());
     // Never settles, so the confirm step arrives while the mount's read is in flight.
     const retrieve = jest.fn(() => new Promise<EffectivePricing>(() => {}));
-    (instance as unknown as { account: unknown }).account = { effectivePricing: { retrieve } };
+    (instance as unknown as { account: unknown }).account = {
+      effectivePricing: { retrieve },
+    };
     const el = await mount(instance);
     await advanceToRouteStep(el);
 

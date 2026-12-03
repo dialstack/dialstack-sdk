@@ -174,6 +174,7 @@ export const OnboardingPortal: React.FC<OnboardingPortalProps> = (props) => {
         <SsaAcceptanceGate
           tos={sharedData.tos}
           effectivePricing={sharedData.effectivePricing}
+          country={sharedData.account?.country}
           locale={locale}
           formatting={props.formatting}
           theme={props.theme}

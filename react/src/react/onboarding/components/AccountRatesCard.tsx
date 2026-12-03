@@ -19,6 +19,7 @@
  */
 
 import React from 'react';
+import { defaultMoneyLocale, formatMinuteRate, formatMoney } from '@dialstack/sdk-js/pure';
 import { useOnboarding } from '../OnboardingContext';
 import { ReceiptIcon } from './icons';
 
@@ -30,15 +31,19 @@ const MONTHLY_ROWS = [
 ] as const;
 
 export const AccountRatesCard: React.FC = () => {
-  const { dialstack, pricing, locale, formatting } = useOnboarding();
+  const { dialstack, pricing, locale, formatting, account } = useOnboarding();
   const copy = locale.onboardingPortal.rates;
+  const canadian = account?.country === 'CA';
+  const fees = canadian ? pricing?.recovery_fees : undefined;
   const numberLocale = formatting?.dateLocale ?? 'en-US';
+  // Amounts follow the viewer's own convention unless the host sets a locale.
+  const moneyLocale = formatting?.dateLocale ?? defaultMoneyLocale();
+  const currency = pricing?.currency ?? 'USD';
 
-  const money = (cents: number) =>
-    new Intl.NumberFormat(numberLocale, { style: 'currency', currency: 'USD' }).format(cents / 100);
+  const money = (cents: number) => formatMoney(cents, currency, moneyLocale);
 
   const perMinute = (decimal: string) =>
-    fill(copy.perMinute, { rate: centsDecimal(decimal, numberLocale) });
+    fill(copy.perMinute, { rate: formatMinuteRate(decimal, currency, moneyLocale) });
 
   // effective_from is a month-boundary date-only value. A date-only string parses
   // as UTC midnight, so formatting it in UTC is what keeps the 1st from reading
@@ -107,24 +112,38 @@ export const AccountRatesCard: React.FC = () => {
           {/* The unit is in the section's heading, so the monthly figures stay
               bare. */}
           <Section title={copy.monthly}>
-            {rows.map(({ field, label, cents, pendingCents }) => (
-              <Row
-                key={field}
-                label={copy[label]}
-                rate={cents > 0 ? money(cents) : copy.rateNotSet}
-                pending={
-                  pendingCents !== undefined && pendingFrom
-                    ? fill(copy.pendingRate, { rate: money(pendingCents), date: day(pendingFrom) })
-                    : undefined
-                }
-                // Stated whenever the leg is shown: the fee is per location but
-                // the trigger is account-level, which is the part a reader would
-                // not guess from a per-location label.
-                note={
-                  field === 'per_voiceai_location_rate' ? copy.voiceAiPerLocationNote : undefined
-                }
-              />
-            ))}
+            {rows.map(({ field, label, cents, pendingCents }) => {
+              // Canadian pricing rules: the fee a rate carries sits with it, at
+              // the same size and weight, never folded into the price.
+              const fee =
+                field === 'per_user_rate' && fees
+                  ? { label: copy.regulatoryFee, amount: money(fees.regulatory_per_user) }
+                  : field === 'per_did_rate' && fees
+                    ? { label: copy.emergencyFeeCanada, amount: money(fees.emergency_per_number) }
+                    : undefined;
+              return (
+                <Row
+                  key={field}
+                  label={copy[label]}
+                  rate={cents > 0 ? money(cents) : copy.rateNotSet}
+                  pending={
+                    pendingCents !== undefined && pendingFrom
+                      ? fill(copy.pendingRate, {
+                          rate: money(pendingCents),
+                          date: day(pendingFrom),
+                        })
+                      : undefined
+                  }
+                  // Stated whenever the leg is shown: the fee is per location but
+                  // the trigger is account-level, which is the part a reader would
+                  // not guess from a per-location label.
+                  note={
+                    field === 'per_voiceai_location_rate' ? copy.voiceAiPerLocationNote : undefined
+                  }
+                  fee={fee}
+                />
+              );
+            })}
           </Section>
           {/* Present only when the account can incur it. */}
           {tollFree !== undefined && (
@@ -144,6 +163,11 @@ export const AccountRatesCard: React.FC = () => {
             </Section>
           )}
         </div>
+        {canadian && currency === 'USD' && (
+          <p className="portal-rates-notice" role="note">
+            {copy.usdNotice}
+          </p>
+        )}
         <p className="portal-rates-note">
           {changing ? `${copy.pendingNote} ${copy.taxesAndFees}` : copy.taxesAndFees}
         </p>
@@ -182,8 +206,10 @@ const Row: React.FC<{
   pending?: string;
   /** Qualifies this rate only, so it sits under its label. */
   note?: string;
-}> = ({ label, rate, pending, note }) => (
-  <div className="portal-rates-row">
+  /** A fee charged with this rate, shown inside the row at the rate's own size. */
+  fee?: { label: string; amount: string };
+}> = ({ label, rate, pending, note, fee }) => (
+  <div className={fee ? 'portal-rates-row portal-rates-row-with-fee' : 'portal-rates-row'}>
     <dt>
       <span className="portal-rates-label">{label}</span>
       {note && <span className="portal-rates-row-note">{note}</span>}
@@ -192,25 +218,15 @@ const Row: React.FC<{
       <span className="portal-rates-amount">{rate}</span>
       {pending !== undefined && <span className="portal-rates-pending">{pending}</span>}
     </dd>
+    {/* A second dd of the same group, so the list stays valid markup. */}
+    {fee && (
+      <dd className="portal-rates-fee">
+        <span className="portal-rates-fee-label">{fee.label}</span>
+        <span className="portal-rates-amount">{fee.amount}</span>
+      </dd>
+    )}
   </div>
 );
-
-/**
- * A rate quoted in cents as a decimal string ("1.9"), shown in cents with its
- * fraction kept: a toll-free minute usually costs less than a cent.
- */
-function centsDecimal(decimal: string, numberLocale: string): string {
-  const cents = Number(decimal);
-  if (!Number.isFinite(cents)) return `${decimal}¢`;
-  if (cents >= 100) {
-    return new Intl.NumberFormat(numberLocale, {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 4,
-    }).format(cents / 100);
-  }
-  return `${new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 2 }).format(cents)}¢`;
-}
 
 function fill(template: string, values: Record<string, string | number>): string {
   return Object.entries(values).reduce((out, [k, v]) => out.replace(`{${k}}`, String(v)), template);

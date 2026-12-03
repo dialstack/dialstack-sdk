@@ -462,6 +462,10 @@ export const en = {
         noPrice_one: 'This number is billable on this account.',
         noPrice_other: 'These numbers are billable on this account.',
         notBilled: 'This account is not billed, so ordering these numbers costs nothing.',
+        // Canadian accounts: the cost-recovery fee sits beside the price.
+        feeCanada: 'Plus the 9-1-1 Service Fee of {fee} per number per month.',
+        usdNotice:
+          'Prices are in US dollars. The cost in Canadian dollars will vary with the exchange rate.',
       },
     },
     route: {
@@ -632,6 +636,13 @@ export const en = {
       startsOnActivation: 'Billing starts when each number activates.',
       taxesAndFees: 'Taxes and fees are additional.',
       notBilled: 'This account is not billed, so this costs nothing.',
+      // Canadian accounts: the cost-recovery fee sits beside the price.
+      feeCanada: {
+        userSeat: 'Plus the Regulatory Cost Recovery Fee of {fee} per user per month.',
+        phoneNumber: 'Plus the 9-1-1 Service Fee of {fee} per number per month.',
+      },
+      usdNotice:
+        'Prices are in US dollars. The cost in Canadian dollars will vary with the exchange rate.',
     },
     title: 'Account Onboarding',
     breadcrumbAriaLabel: 'Onboarding progress',
@@ -1240,9 +1251,21 @@ export const en = {
       perUser: 'Per user',
       perNumber: 'Per phone number',
       perAiLocation: 'Managed VoiceAI, per location',
-      perMonthSuffix: '/mo',
+      // NEXT MAJOR: delete perMonthSuffix and oneTimeSuffix; the pricing list's
+      // Monthly and One-time headings carry the unit now. Empty by default, so
+      // only a host that set one still sees it appended.
+      /** @deprecated Use the `monthly` heading instead. Removed in the next major. */
+      perMonthSuffix: '',
       setupFee: 'Service set-up fee',
-      oneTimeSuffix: ' one-time',
+      /** @deprecated Use the `oneTime` heading instead. Removed in the next major. */
+      oneTimeSuffix: '',
+      monthly: 'Monthly',
+      oneTime: 'One-time',
+      // Canadian accounts: the cost-recovery fee each rate carries.
+      regulatoryFee: 'Regulatory Cost Recovery Fee',
+      emergencyFeeCanada: '9-1-1 Service Fee',
+      usdNotice:
+        'Prices are in US dollars. The cost in Canadian dollars will vary with the exchange rate.',
       agreementLabel: 'Service Subscription Agreement',
       openInNewTab: 'Open the full agreement in a new tab',
       accept: 'Accept & Continue',
@@ -1292,6 +1315,11 @@ export const en = {
       notBilled: 'This account is not billed.',
       noRates: 'No rates are set for this account yet.',
       unavailable: 'Rates are unavailable right now.',
+      // Canadian accounts: the cost-recovery fee each rate carries.
+      regulatoryFee: 'Regulatory Cost Recovery Fee',
+      emergencyFeeCanada: '9-1-1 Service Fee',
+      usdNotice:
+        'Prices are in US dollars. The cost in Canadian dollars will vary with the exchange rate.',
     },
     overview: {
       label: 'Overview',

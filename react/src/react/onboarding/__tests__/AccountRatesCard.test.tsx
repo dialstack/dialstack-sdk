@@ -4,11 +4,14 @@
  */
 import React from 'react';
 import { screen } from '@testing-library/react';
-import { renderWithOnboarding } from '../__test-helpers__/onboarding';
+import { mockAccount, renderWithOnboarding } from '../__test-helpers__/onboarding';
 import { AccountRatesCard } from '../components/AccountRatesCard';
 
 const card = () => screen.queryByRole('region', { name: 'Rates' });
 const text = () => card()?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+/** The text of the row a rate's label opens, its fee line included. */
+const row = (label: string) =>
+  screen.getByText(label).closest('.portal-rates-row')?.textContent ?? '';
 
 const RATES = { per_user_rate: 3000, per_did_rate: 500, per_voiceai_location_rate: 10000 };
 
@@ -214,8 +217,8 @@ describe('onboarding AccountRatesCard — calling', () => {
       },
     });
     expect(text()).toContain('Calling');
-    expect(text()).toContain('Inbound toll-free calls1.9¢/minute');
-    expect(text()).toContain('2.5¢/minute from Sep 1, 2026');
+    expect(text()).toContain('Inbound toll-free calls$0.019/minute');
+    expect(text()).toContain('$0.025/minute from Sep 1, 2026');
     expect(text()).toContain('next billing period');
   });
 
@@ -231,7 +234,7 @@ describe('onboarding AccountRatesCard — calling', () => {
         toll_free_minute_rate_decimal: '1.9',
       },
     });
-    expect(text()).toContain('Inbound toll-free calls1.9¢/minute');
+    expect(text()).toContain('Inbound toll-free calls$0.019/minute');
     expect(text()).not.toContain('No rates are set');
   });
 
@@ -239,5 +242,53 @@ describe('onboarding AccountRatesCard — calling', () => {
     await renderWithOnboarding(<AccountRatesCard />, { pricing: IN_FORCE });
     expect(text()).toContain('$30.00');
     expect(text()).not.toContain('Calling');
+  });
+});
+
+// Canadian pricing rules: the cost-recovery fees sit beside the rates, and an
+// account billed in USD is told its cost varies with the exchange rate.
+describe('onboarding AccountRatesCard — Canadian accounts', () => {
+  const canadian = { ...mockAccount, country: 'CA' } as typeof mockAccount;
+
+  it('shows a CAD account its rates and fees in Canadian dollars', async () => {
+    await renderWithOnboarding(<AccountRatesCard />, {
+      pricing: {
+        ...IN_FORCE,
+        currency: 'CAD',
+        recovery_fees: { regulatory_per_user: 175, emergency_per_number: 65 },
+      } as typeof IN_FORCE,
+      sharedData: { account: canadian },
+    });
+    expect(text()).toContain('Regulatory Cost Recovery Fee');
+    expect(row('Per user')).toContain('CA$30.00');
+    expect(row('Per user')).toContain('Regulatory Cost Recovery FeeCA$1.75');
+    expect(text()).toContain('9-1-1 Service Fee');
+    expect(row('Per phone number')).toContain('CA$5.00');
+    expect(row('Per phone number')).toContain('9-1-1 Service FeeCA$0.65');
+    expect(text()).not.toContain('exchange rate');
+  });
+
+  it('tells a Canadian account billed in USD about the exchange rate', async () => {
+    await renderWithOnboarding(<AccountRatesCard />, {
+      pricing: {
+        ...IN_FORCE,
+        currency: 'USD',
+        recovery_fees: { regulatory_per_user: 145, emergency_per_number: 50 },
+      } as typeof IN_FORCE,
+      sharedData: { account: canadian },
+    });
+    expect(row('Per user')).toContain('Regulatory Cost Recovery Fee$1.45');
+    expect(text()).toContain('will vary with the exchange rate');
+  });
+
+  it('shows a US account no fee rows', async () => {
+    await renderWithOnboarding(<AccountRatesCard />, {
+      pricing: {
+        ...IN_FORCE,
+        currency: 'USD',
+        recovery_fees: { regulatory_per_user: 145, emergency_per_number: 50 },
+      } as typeof IN_FORCE,
+    });
+    expect(text()).not.toContain('Regulatory Cost Recovery Fee');
   });
 });

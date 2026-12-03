@@ -522,6 +522,17 @@
   margin-top: 2px;
 }
 
+/* A notice the customer must not miss, at body size in its own box. */
+.portal-rates-notice {
+  margin: 0 0 var(--ds-layout-spacing-md);
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  border: 1px solid var(--ds-color-border);
+  border-radius: 6px;
+  background: var(--ds-color-surface-muted, rgba(0, 0, 0, 0.03));
+}
+
 /* Side by side when there is room, stacked when there is not. */
 .portal-rates-groups {
   display: grid;
@@ -587,6 +598,28 @@
   font-weight: var(--ds-font-weight-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* A rate that carries a fee: the fee is a second line inside the same row,
+   indented under the rate, its amount aligned with the rate's. */
+.portal-rates-row-with-fee {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.portal-rates-fee {
+  flex-basis: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-layout-spacing-md);
+  margin: 2px 0 0;
+  text-align: left;
+}
+
+.portal-rates-fee-label {
+  min-width: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--ds-color-border);
 }
 
 .portal-rates-pending {

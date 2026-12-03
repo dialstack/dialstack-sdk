@@ -79,6 +79,9 @@ export type { LocalSearchKind, LocalSearchQuery, SearchRegion } from './utils/nu
 // onboarding portal offer the same port dates.
 export { portingHoliday } from './utils/porting-holidays';
 
+// Amounts in the viewer's own convention: CAD is "$" to a Canadian, "CA$" to an American.
+export { defaultMoneyLocale, formatMinuteRate, formatMoney } from './utils/money';
+
 // Bulk phone-number entry. Shared so the admin portal and the onboarding portal
 // accept and reject exactly the same input — a number one surface takes and the
 // other refuses is a number left off a port order.

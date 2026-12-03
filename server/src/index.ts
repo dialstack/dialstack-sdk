@@ -170,6 +170,13 @@ export type TosVariant = 'standard' | 'hipaa';
 /** The country an account is in. */
 export type AccountCountry = 'US' | 'CA';
 
+/**
+ * The currency an account is priced and billed in. A US account is `USD`; a
+ * Canadian one is `CAD` or `USD`. Set when the account is created and never
+ * changed.
+ */
+export type AccountCurrency = 'USD' | 'CAD';
+
 export interface Account {
   id: string;
   email: string | null;
@@ -188,6 +195,11 @@ export interface Account {
    * numbers.
    */
   country?: AccountCountry;
+  /**
+   * What the account is priced and billed in: `USD` or `CAD`. Set when the
+   * account is created and never changed. Every amount on the account is in it.
+   */
+  currency?: AccountCurrency;
   /**
    * Which Service Subscription Agreement this account must sign. `standard` is
    * the ordinary agreement; `hipaa` is the healthcare agreement incorporating
@@ -396,6 +408,13 @@ export interface AccountCreateParamsBase {
    */
   country?: AccountCountry;
   /**
+   * What the account is priced and billed in. A US account is `USD`. A
+   * Canadian account is `CAD` or `USD`; omitted, it is your platform's default
+   * currency for Canadian accounts, and required when there is none. It can't
+   * be changed later, and `pricing` is in it.
+   */
+  currency?: AccountCurrency;
+  /**
    * Email the owner an invitation to sign in, set a password and finish
    * onboarding, as the portal's **Create & send invite** does. Omit to send it
    * later from the account's Onboarding card.
@@ -469,6 +488,8 @@ export interface AccountListParams {
 }
 
 export interface AccountPricing {
+  /** The account's currency, which every rate is in. Read-only. */
+  currency?: AccountCurrency;
   per_user_rate: number;
   per_did_rate: number;
   per_voiceai_location_rate: number;
@@ -478,6 +499,21 @@ export interface AccountPricing {
    * acceptance's snapshot, which records the monthly rates only.
    */
   toll_free_minute_rate_decimal?: string;
+}
+
+/**
+ * DialStack's cost-recovery fees, charged on top of the rates and fixed by
+ * DialStack, in cents per month of the account's currency. Show them beside the
+ * rates: in Canada they must appear next to any price, never folded into it.
+ */
+export interface RecoveryFees {
+  /** Regulatory Cost Recovery Fee, per user. */
+  regulatory_per_user: number;
+  /**
+   * Per phone number provisioned for emergency calling: the "VoIP E-911
+   * Service Fee" on a US account, the "9-1-1 Service Fee" on a Canadian one.
+   */
+  emergency_per_number: number;
 }
 
 /**
@@ -496,6 +532,15 @@ export interface AccountPricing {
  */
 export interface EffectivePricing {
   object: 'effective_pricing';
+  /** The account's currency. Every amount here is in cents of it. */
+  currency?: AccountCurrency;
+  /**
+   * The account's country. A price quoted to a Canadian account shows its
+   * cost-recovery fees beside it, including when it is billed in USD.
+   */
+  country?: AccountCountry;
+  /** DialStack's cost-recovery fees, in the account's currency. */
+  recovery_fees?: RecoveryFees;
   per_user_rate: number;
   per_did_rate: number;
   /** Absent when the account cannot incur the Managed VoiceAI fee. */

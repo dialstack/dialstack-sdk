@@ -44,22 +44,33 @@ function effectivePricing(perDid: number): EffectivePricing {
 
 interface BillingContext {
   pricing?: EffectivePricing | null;
+  /** The account's country, as effective pricing reports it; defaults to US. */
+  country?: 'US' | 'CA';
   /** Defaults to live; false exercises the sandbox/demo wording. */
   livemode?: boolean;
   /** The search results, all selected on the confirm step. Defaults to AVAILABLE. */
   available?: AvailablePhoneNumber[];
 }
 
-function makeInstance({ pricing, livemode = true, available = AVAILABLE }: BillingContext) {
+function makeInstance({
+  pricing,
+  livemode = true,
+  available = AVAILABLE,
+  country = 'US',
+}: BillingContext) {
   const reject = () => Promise.reject(new Error('not available'));
+  const priced = pricing ? { ...pricing, country } : null;
   return {
     livemode,
     getAppearance: () => undefined,
     availablePhoneNumbers: { search: jest.fn(async () => available) },
     routingTargets: jest.fn(async () => []),
     account: {
+      // The widget's session cannot read the account: its response carries
+      // the provisioning URL. The country comes from effective pricing.
+      retrieve: jest.fn(reject),
       effectivePricing: {
-        retrieve: jest.fn(() => (pricing ? Promise.resolve(pricing) : reject())),
+        retrieve: jest.fn(() => (priced ? Promise.resolve(priced) : reject())),
       },
     },
   } as unknown as DialStackInstanceImpl;
@@ -110,6 +121,49 @@ describe('PhoneNumberOrdering billing disclosure', () => {
     expect(text).toContain('$10.00');
     expect(text).toContain('2 phone numbers at $5.00 each per month');
     expect(text).toContain('Taxes and fees are additional');
+  });
+
+  it('quotes a CAD account in Canadian dollars with the 9-1-1 Service Fee beside the price', async () => {
+    const el = await confirmStep({
+      country: 'CA',
+      pricing: {
+        ...effectivePricing(300),
+        currency: 'CAD',
+        recovery_fees: { regulatory_per_user: 175, emergency_per_number: 65 },
+      },
+    });
+
+    const text = disclosure(el);
+    expect(text).toContain('2 phone numbers at CA$3.00 each per month');
+    expect(text).toContain('Plus the 9-1-1 Service Fee of CA$0.65 per number per month');
+    expect(text).not.toContain('exchange rate');
+  });
+
+  it('tells a Canadian account billed in USD about the exchange rate', async () => {
+    const el = await confirmStep({
+      country: 'CA',
+      pricing: {
+        ...effectivePricing(500),
+        currency: 'USD',
+        recovery_fees: { regulatory_per_user: 145, emergency_per_number: 50 },
+      },
+    });
+
+    const text = disclosure(el);
+    expect(text).toContain('Plus the 9-1-1 Service Fee of $0.50 per number per month');
+    expect(text).toContain('will vary with the exchange rate');
+  });
+
+  it('shows a US account no Canadian fee line', async () => {
+    const el = await confirmStep({
+      pricing: {
+        ...effectivePricing(500),
+        currency: 'USD',
+        recovery_fees: { regulatory_per_user: 145, emergency_per_number: 50 },
+      },
+    });
+
+    expect(disclosure(el)).not.toContain('9-1-1 Service Fee');
   });
 
   it('states that a sandbox account is not billed instead of quoting a price', async () => {

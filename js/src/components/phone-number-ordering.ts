@@ -3,6 +3,7 @@
  */
 
 import { parsePhoneNumber, type CountryCode, type PhoneNumber } from 'libphonenumber-js';
+import { defaultMoneyLocale } from '../utils/money';
 import { BaseComponent } from './base-component';
 import { segmentedControlStyles, tableStyles } from './shared-styles';
 import { isApiError } from '../core/instance';
@@ -1885,6 +1886,7 @@ export class PhoneNumberOrderingComponent extends BaseComponent {
       this.t(key('headline'), { amount: this.formatRate(rate * count) }),
       [
         this.t(key('detail'), { count, rate: this.formatRate(rate) }),
+        ...this.canadianFeeLines(key),
         tollFree,
         this.t(key('timing')),
         this.t(key('taxesAndFees')),
@@ -1894,11 +1896,25 @@ export class PhoneNumberOrderingComponent extends BaseComponent {
     );
   }
 
-  /** Formats integer cents as a USD amount in the component's number locale. */
+  /**
+   * Canadian pricing rules: the 9-1-1 Service Fee appears with the price, and a
+   * Canadian account billed in USD is told its cost varies with the exchange rate.
+   */
+  private canadianFeeLines(key: (name: string) => string): string[] {
+    const fee = this.pricing?.recovery_fees?.emergency_per_number;
+    if (this.pricing?.country !== 'CA' || fee === undefined) return [];
+    return [
+      this.t(key('feeCanada'), { fee: this.formatRate(fee) }),
+      ...(this.pricing?.currency === 'USD' ? [this.t(key('usdNotice'))] : []),
+    ];
+  }
+
+  /** Formats integer cents in the account's currency and the component's number locale. */
   private formatRate(cents: number): string {
-    return new Intl.NumberFormat(this.formatting.dateLocale ?? 'en-US', {
+    // The viewer's own convention unless the host sets a locale.
+    return new Intl.NumberFormat(this.formatting.dateLocale ?? defaultMoneyLocale(), {
       style: 'currency',
-      currency: 'USD',
+      currency: this.pricing?.currency ?? 'USD',
     }).format(cents / 100);
   }
 

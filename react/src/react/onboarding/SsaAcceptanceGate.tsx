@@ -15,9 +15,12 @@
 import React, { useMemo, useState } from 'react';
 import { useDialstackComponents } from '@dialstack/sdk-react';
 import {
+  defaultMoneyLocale,
   isApiError,
   type Locale,
   type Tos,
+  type AccountCountry,
+  type AccountCurrency,
   type EffectivePricing,
   type FormattingOptions,
 } from '@dialstack/sdk-js/pure';
@@ -52,10 +55,37 @@ const GATE_CSS = `
 }
 .ssa-gate h1 { font-size: 24px; font-weight: 700; margin: 0; }
 .ssa-gate-intro { font-size: 15px; color: var(--ds-color-text-secondary, rgba(0,0,0,0.6)); margin: 0; }
-.ssa-pricing { display: flex; flex-wrap: wrap; gap: 16px; }
-.ssa-pricing-item { display: flex; flex-direction: column; gap: 2px; }
-.ssa-pricing-label { font-size: 12px; color: var(--ds-color-text-secondary, rgba(0,0,0,0.6)); }
-.ssa-pricing-value { font-size: 18px; font-weight: 600; }
+.ssa-pricing-title { margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+.ssa-pricing-section + .ssa-pricing-section { margin-top: 12px; }
+.ssa-pricing-section-title {
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ds-color-text-secondary, rgba(0,0,0,0.6));
+}
+.ssa-pricing {
+  margin: 0;
+  border: 1px solid var(--ds-color-border, rgba(0,0,0,0.12));
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ssa-pricing-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.ssa-pricing-item + .ssa-pricing-item { border-top: 1px solid var(--ds-color-border, rgba(0,0,0,0.12)); }
+.ssa-pricing-item { flex-wrap: wrap; row-gap: 0; }
+.ssa-pricing-label { min-width: 0; }
+.ssa-pricing-fee { flex-basis: 100%; display: flex; justify-content: space-between; gap: 16px; margin: 2px 0 0; }
+.ssa-pricing-fee-label { min-width: 0; padding-left: 12px; border-left: 2px solid var(--ds-color-border, rgba(0,0,0,0.12)); }
+.ssa-pricing-value { margin: 0; flex: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ssa-pricing-notice { margin: 12px 0 0; }
 .ssa-agreement {
   height: 420px;
   overflow-y: auto;
@@ -125,6 +155,12 @@ export interface SsaAcceptanceGateProps {
    * snapshots into the acceptance record.
    */
   effectivePricing: EffectivePricing | null;
+  /**
+   * The account's country. A Canadian account's screen shows the cost-recovery
+   * fees beside the rates, and, when it is billed in USD, that its cost in
+   * Canadian dollars varies with the exchange rate.
+   */
+  country?: AccountCountry;
   locale: Locale;
   formatting?: FormattingOptions;
   theme?: 'light' | 'dark';
@@ -153,15 +189,20 @@ export interface SsaAcceptanceGateProps {
 // catalog default for it. That default is not the customer's price, so render no
 // figure rather than "$0.00" — a consent screen must not show a price nobody
 // agreed to, and must not imply the line is free.
-function formatRate(cents: number | null | undefined, locale: string): string | null {
+function formatRate(
+  cents: number | null | undefined,
+  locale: string,
+  currency: AccountCurrency
+): string | null {
   // Undefined too: `/effective-pricing` omits a leg the account cannot incur.
   // The acceptance screen still lists every Schedule 1 line, showing a dash.
   if (cents == null || cents <= 0) return null;
-  return formatUsd(cents, locale);
+  return formatMoney(cents, locale, currency);
 }
 
-function formatUsd(cents: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(cents / 100);
+// en-US names CAD "CA$", so a figure in one currency is never read as the other.
+function formatMoney(cents: number, locale: string, currency: AccountCurrency): string {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(cents / 100);
 }
 
 // Takes the effective rates, not the agreement's expanded `pricing`. Those are
@@ -173,40 +214,86 @@ const PricingSummary: React.FC<{
   setupFee: number;
   locale: Locale;
   formatting?: FormattingOptions;
-}> = ({ pricing, setupFee, locale, formatting }) => {
+  /** A Canadian account shows its cost-recovery fees beside the rates. */
+  canadian: boolean;
+}> = ({ pricing, setupFee, locale, formatting, canadian }) => {
   const ssa = locale.accountOnboarding.ssa;
-  const numberLocale = formatting?.dateLocale ?? 'en-US';
-  const monthly = (cents: number | undefined) => {
-    const rate = formatRate(cents, numberLocale);
-    return rate ? `${rate}${ssa.perMonthSuffix}` : '—';
+  // Amounts follow the viewer's own convention unless the host sets a locale.
+  const numberLocale = formatting?.dateLocale ?? defaultMoneyLocale();
+  const currency = pricing.currency ?? 'USD';
+  // The section headings carry the unit, so the figures stay bare. Canadian
+  // pricing rules: the fee a rate carries sits with it, at the same size and
+  // weight, never folded into the price.
+  const fees = canadian ? pricing.recovery_fees : undefined;
+  const money = (cents: number) => formatMoney(cents, numberLocale, currency);
+  // NEXT MAJOR: drop both suffixes and use the bare figures. They are empty by
+  // default; a host that set one in its locale still sees it appended.
+  const rate = (cents: number | null | undefined) => {
+    const value = formatRate(cents, numberLocale, currency);
+    return value ? `${value}${ssa.perMonthSuffix}` : '—';
   };
-  const rows: Array<{ label: string; value: string }> = [
-    { label: ssa.perUser, value: monthly(pricing.per_user_rate) },
-    { label: ssa.perNumber, value: monthly(pricing.per_did_rate) },
-    { label: ssa.perAiLocation, value: monthly(pricing.per_voiceai_location_rate) },
+  const monthly: PricingRow[] = [
+    {
+      label: ssa.perUser,
+      value: rate(pricing.per_user_rate),
+      fee: fees && { label: ssa.regulatoryFee, value: money(fees.regulatory_per_user) },
+    },
+    {
+      label: ssa.perNumber,
+      value: rate(pricing.per_did_rate),
+      fee: fees && { label: ssa.emergencyFeeCanada, value: money(fees.emergency_per_number) },
+    },
+    {
+      label: ssa.perAiLocation,
+      value: rate(pricing.per_voiceai_location_rate),
+    },
   ];
-  // Unlike a monthly rate, the set-up fee is always a real price, so a 0 shows
-  // as $0.00 rather than a dash.
-  rows.push({
-    label: ssa.setupFee,
-    value: `${formatUsd(setupFee, numberLocale)}${ssa.oneTimeSuffix}`,
-  });
   return (
     <div className="card">
-      <div className="ssa-pricing-label" style={{ marginBottom: 12, fontWeight: 600 }}>
-        {ssa.pricingTitle}
-      </div>
-      <div className="ssa-pricing">
-        {rows.map((r) => (
-          <div className="ssa-pricing-item" key={r.label}>
-            <span className="ssa-pricing-label">{r.label}</span>
-            <span className="ssa-pricing-value">{r.value}</span>
-          </div>
-        ))}
-      </div>
+      <div className="ssa-pricing-title">{ssa.pricingTitle}</div>
+      <PricingSection title={ssa.monthly} rows={monthly} />
+      {/* Unlike a monthly rate, the set-up fee is always a real price, so a 0
+          shows as $0.00 rather than a dash. */}
+      <PricingSection
+        title={ssa.oneTime}
+        rows={[{ label: ssa.setupFee, value: `${money(setupFee)}${ssa.oneTimeSuffix}` }]}
+      />
+      {canadian && currency === 'USD' && (
+        <p className="ssa-notice ssa-pricing-notice" role="note">
+          {ssa.usdNotice}
+        </p>
+      )}
     </div>
   );
 };
+
+interface PricingRow {
+  label: string;
+  value: string;
+  /** A fee charged with this rate, shown inside the row at the rate's own size. */
+  fee?: { label: string; value: string };
+}
+
+const PricingSection: React.FC<{ title: string; rows: PricingRow[] }> = ({ title, rows }) => (
+  <div className="ssa-pricing-section">
+    <div className="ssa-pricing-section-title">{title}</div>
+    <dl className="ssa-pricing">
+      {rows.map((r) => (
+        <div className="ssa-pricing-item" key={r.label}>
+          <dt className="ssa-pricing-label">{r.label}</dt>
+          <dd className="ssa-pricing-value">{r.value}</dd>
+          {/* A second dd of the same group, so the list stays valid markup. */}
+          {r.fee && (
+            <dd className="ssa-pricing-fee">
+              <span className="ssa-pricing-fee-label">{r.fee.label}</span>
+              <span className="ssa-pricing-value">{r.fee.value}</span>
+            </dd>
+          )}
+        </div>
+      ))}
+    </dl>
+  </div>
+);
 
 /** Theme-derived host style + ShadowContainer props shared by gate surfaces. */
 function useGateShell(
@@ -233,6 +320,7 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
   locale,
   formatting,
   effectivePricing,
+  country,
   theme,
   appearance,
   canAccept = true,
@@ -339,6 +427,7 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
             <PricingSummary
               pricing={effectivePricing}
               setupFee={tos.service_setup_fee}
+              canadian={country === 'CA'}
               locale={locale}
               formatting={formatting}
             />

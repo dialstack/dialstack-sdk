@@ -63,6 +63,51 @@ export const Default: GateStory = {
   },
 };
 
+/**
+ * A Canadian account billed in CAD: rates in Canadian dollars, with the
+ * cost-recovery fees beside them.
+ */
+export const CanadianAccountInCAD: GateStory = {
+  args: {
+    tos: { ...SSA_TOS, service_setup_fee: 1900 },
+    effectivePricing: {
+      ...SSA_EFFECTIVE_PRICING,
+      currency: 'CAD',
+      recovery_fees: { regulatory_per_user: 175, emergency_per_number: 65 },
+    },
+    country: 'CA',
+    locale: defaultLocale,
+    onAccepted: () => {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText(ssa.emergencyFeeCanada)).toBeInTheDocument());
+    await expect(canvas.getByText('CA$19.00')).toBeInTheDocument();
+  },
+};
+
+/**
+ * A Canadian account billed in USD: US prices, the fees, and the notice that
+ * its cost in Canadian dollars varies with the exchange rate.
+ */
+export const CanadianAccountInUSD: GateStory = {
+  args: {
+    tos: SSA_TOS,
+    effectivePricing: {
+      ...SSA_EFFECTIVE_PRICING,
+      currency: 'USD',
+      recovery_fees: { regulatory_per_user: 145, emergency_per_number: 50 },
+    },
+    country: 'CA',
+    locale: defaultLocale,
+    onAccepted: () => {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText(ssa.usdNotice)).toBeInTheDocument());
+  },
+};
+
 /** Pricing not finalized — a dead-end with no Accept action. */
 export const PricingNotSet: GateStory = {
   args: {
@@ -124,7 +169,8 @@ export const BlocksPortalUntilAccepted: StoryObj<PortalProps> = {
       });
       expect(canvas.queryByText(/\$99\.00/)).not.toBeInTheDocument();
       // The set-up fee comes from the same read, as a one-time charge.
-      expect(canvas.getByText('$12.00 one-time')).toBeInTheDocument();
+      expect(canvas.getByText(ssa.oneTime)).toBeInTheDocument();
+      expect(canvas.getByText('$12.00')).toBeInTheDocument();
     });
 
     await step('Accept is disabled until the affirmation is checked', async () => {

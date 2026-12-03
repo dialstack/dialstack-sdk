@@ -175,6 +175,8 @@ export type {
   Account,
   TosVariant,
   AccountCountry,
+  AccountCurrency,
+  RecoveryFees,
   UpdateAccountRequest,
   AccountPricing,
   EffectivePricing,
