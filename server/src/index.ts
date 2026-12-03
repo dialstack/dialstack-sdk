@@ -3600,7 +3600,22 @@ export interface TransferAction {
    * `AttachAction` when the audio must be encrypted in transit.
    */
   target: string;
-  mode?: 'blind';
+  /**
+   * `blind` (default) hands the caller to the target at once. `supervised`
+   * hands the caller over the same way and succeeds once the caller is
+   * connected (someone answers, a queue agent picks up, the call is retrieved
+   * from its park slot, or a voice app takes it). If the target's routing
+   * would end the call or send it to voicemail, or `timeout` runs out first,
+   * the next action runs on the same call.
+   */
+  mode?: 'blind' | 'supervised';
+  /**
+   * The longest a supervised transfer may take to connect the caller before
+   * it fails, in seconds (1-3600, default 30). It caps the whole transfer,
+   * whatever the target's own ring times. Only accepted with
+   * `mode: 'supervised'`.
+   */
+  timeout?: number;
   /**
    * Caller ID the transfer presents when it leaves over the carrier. Defaults
    * to `original`; ignored for an extension or `sip:` target.
