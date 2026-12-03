@@ -2883,12 +2883,64 @@ export interface TimeRange {
   end: string;
 }
 
-export interface DateRange {
+/**
+ * A holiday that closes the schedule on its actual date every year. Provincial
+ * holidays are not in the list; add them as one-off dates.
+ */
+export type HolidayKey =
+  | 'us_new_years_day'
+  | 'us_mlk_day'
+  | 'us_presidents_day'
+  | 'us_memorial_day'
+  | 'us_juneteenth'
+  | 'us_independence_day'
+  | 'us_labor_day'
+  | 'us_columbus_day'
+  | 'us_veterans_day'
+  | 'us_thanksgiving'
+  | 'us_day_after_thanksgiving'
+  | 'us_christmas_eve'
+  | 'us_christmas_day'
+  | 'us_new_years_eve'
+  | 'ca_new_years_day'
+  | 'ca_good_friday'
+  | 'ca_easter_monday'
+  | 'ca_victoria_day'
+  | 'ca_canada_day'
+  | 'ca_civic_day'
+  | 'ca_labour_day'
+  | 'ca_thanksgiving'
+  | 'ca_truth_and_reconciliation_day'
+  | 'ca_remembrance_day'
+  | 'ca_christmas_eve'
+  | 'ca_christmas_day'
+  | 'ca_boxing_day'
+  | 'ca_new_years_eve';
+
+/** A one-off date or date range */
+export interface OneOffHoliday {
   /** Start date in YYYY-MM-DD format */
   start: string;
-  /** End date in YYYY-MM-DD format */
+  /** End date in YYYY-MM-DD format (inclusive) */
   end: string;
+  /** Optional label */
+  name?: string;
+  holiday?: never;
 }
+
+/**
+ * A named holiday, closed on its actual date every year. An observed weekday
+ * is not included: add it as a one-off date.
+ */
+export interface NamedHoliday {
+  holiday: HolidayKey;
+  /** Optional label */
+  name?: string;
+  start?: never;
+  end?: never;
+}
+
+export type DateRange = OneOffHoliday | NamedHoliday;
 
 export interface Schedule {
   id: string;
