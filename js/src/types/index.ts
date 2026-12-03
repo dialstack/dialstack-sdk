@@ -291,6 +291,8 @@ export type {
   DeviceSettings,
   DeviceSettingsPatch,
   DeviceSettingsResource,
+  DeviceSettingSupport,
+  VoiceBoost,
   DeviceSettingsSource,
   DeviceSettingsUpdateParams,
 } from './provisioning';

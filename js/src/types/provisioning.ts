@@ -93,7 +93,23 @@ export interface AudioSettings {
    * Jitter buffer configuration for handling network delay variation.
    */
   jitter_buffer?: JitterBuffer;
+  /**
+   * Turns on hearing-friendly audio settings for a hard-of-hearing user; what
+   * is applied varies by phone model, see the admin guide. A user setting only.
+   */
+  hearing_assist?: boolean;
+  /**
+   * Raises the microphone so callers hear a soft voice. A platform or an account may set it for every user who doesn't set their own.
+   */
+  voice_boost?: VoiceBoost;
+  /**
+   * The lowest the ringer can be turned down, 0 (no minimum) to 15 (always loudest).
+   */
+  ring_volume_min?: number;
 }
+
+/** Microphone boost level for {@link AudioSettings.voice_boost}. */
+export type VoiceBoost = 'off' | 'medium' | 'high';
 
 /**
  * Time format for phone display.
@@ -253,6 +269,11 @@ export interface FeatureSettings {
    * and Poly phones.
    */
   directory_enabled?: boolean;
+  /**
+   * One of the phone's built-in ringtones, 1 to 4. Each phone brand plays its
+   * own sound for each number.
+   */
+  ringtone?: number;
 }
 
 /**
@@ -380,6 +401,22 @@ export interface DeviceSettingsResource {
   sources: Record<string, DeviceSettingsSource>;
   /** Dotted paths of the settings this level can change. */
   settable: string[];
+  /** Which phones apply each settable setting, keyed by dotted path. */
+  support?: Record<string, DeviceSettingSupport>;
+}
+
+/**
+ * Which phone families apply a device setting. A family that cannot apply it
+ * skips it, and the phone keeps its own value. Families: `yealink`,
+ * `yealink_dect`, `snom`, `snom_dect`, `poly`, `poly_dect`. A family that applies
+ * it on some models only is in `supported_on`, and each model that skips it is
+ * in `unsupported_on` as `<family>:<model>`, e.g. `snom_dect:M900`.
+ */
+export interface DeviceSettingSupport {
+  supported_on: string[];
+  unsupported_on: string[];
+  /** `unsupported_on` expanded to concrete models, each as `<family>:<model>`. */
+  unsupported_models: string[];
 }
 
 /** A merge patch over {@link DeviceSettings}: every field optional, `null` clears. */

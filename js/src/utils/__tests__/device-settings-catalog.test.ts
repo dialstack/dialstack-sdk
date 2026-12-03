@@ -1,4 +1,5 @@
 import {
+  deviceSettingValue,
   deviceSettingsCatalog,
   deviceSettingsPatch,
   readDeviceSetting,
@@ -80,5 +81,18 @@ describe('deviceSettingsPatch', () => {
     expect(deviceSettingsPatch(transport, null)).toEqual({
       settings: { abstractions: { network: { sip_transport: null } } },
     });
+  });
+});
+
+describe('deviceSettingValue', () => {
+  const byPath = (path: string) => deviceSettingsCatalog.find((d) => d.path === path)!;
+
+  it('saves an integer option as a number, zero included', () => {
+    expect(deviceSettingValue(byPath('abstractions.audio.ring_volume_min'), '0')).toBe(0);
+    expect(deviceSettingValue(byPath('abstractions.features.ringtone'), '4')).toBe(4);
+  });
+
+  it('keeps an enum option as its string', () => {
+    expect(deviceSettingValue(byPath('abstractions.audio.voice_boost'), 'high')).toBe('high');
   });
 });

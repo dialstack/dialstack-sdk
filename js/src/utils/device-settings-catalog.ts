@@ -82,6 +82,35 @@ export const deviceSettingsCatalog: readonly DeviceSettingDefinition[] = [
     options: ['en-US', 'fr-CA', 'es-MX'],
     labelKey: 'language',
   },
+  {
+    path: 'abstractions.features.ringtone',
+    kind: 'integer',
+    options: ['1', '2', '3', '4'],
+    labelKey: 'ringtone',
+  },
+  {
+    path: 'abstractions.audio.ring_volume_min',
+    kind: 'integer',
+    options: Array.from({ length: 16 }, (_, i) => String(i)),
+    labelKey: 'ringVolumeMin',
+  },
+  {
+    path: 'abstractions.display.backlight_level',
+    kind: 'enum',
+    options: ['low', 'medium', 'high'],
+    labelKey: 'backlightLevel',
+  },
+  {
+    path: 'abstractions.audio.hearing_assist',
+    kind: 'boolean',
+    labelKey: 'hearingAssist',
+  },
+  {
+    path: 'abstractions.audio.voice_boost',
+    kind: 'enum',
+    options: ['off', 'medium', 'high'],
+    labelKey: 'voiceBoost',
+  },
 ];
 
 /** The catalog entries the level may write, in catalog order. */
@@ -90,6 +119,14 @@ export function settableDeviceSettings(
 ): DeviceSettingDefinition[] {
   const settable = new Set(view.settable);
   return deviceSettingsCatalog.filter((d) => settable.has(d.path));
+}
+
+/**
+ * The value an `integer` setting's option string saves as. Options are strings
+ * so every kind renders the same way; the API takes the number.
+ */
+export function deviceSettingValue(def: DeviceSettingDefinition, option: string): string | number {
+  return def.kind === 'integer' ? Number(option) : option;
 }
 
 /** The value at a dotted path, or `undefined` when unset. */

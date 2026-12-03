@@ -56,6 +56,7 @@ export type {
 export {
   deviceSettingsCatalog,
   deviceSettingsPatch,
+  deviceSettingValue,
   readDeviceSetting,
   settableDeviceSettings,
 } from './utils/device-settings-catalog';
