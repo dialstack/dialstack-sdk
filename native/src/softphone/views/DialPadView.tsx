@@ -27,6 +27,11 @@ export interface DialPadViewProps {
   onCall: () => void;
   autoFocusDestination?: boolean;
   errorChip?: React.ReactNode;
+  /**
+   * Shown in the status row while connected, where the connection chip shows
+   * otherwise (the drop-in puts the emergency location pill here).
+   */
+  statusSlot?: React.ReactNode;
   compact?: boolean;
   /**
    * When not empty: entries matching the typed number are offered above it,
@@ -52,6 +57,7 @@ export function DialPadView({
   compact = false,
   autoFocusDestination = false,
   errorChip = null,
+  statusSlot = null,
   directory = NO_DIRECTORY,
   picked = null,
   onPick = () => {},
@@ -81,9 +87,14 @@ export function DialPadView({
       onLayout={onLayout}
       accessible={false}
     >
-      {label ? (
-        <Chip styles={styles} tone={connection === 'error' ? 'error' : 'info'} label={label} />
-      ) : null}
+      {/* Always reserved, so the keys keep their place as the connection changes. */}
+      <View style={styles.statusRow}>
+        {label ? (
+          <Chip styles={styles} tone={connection === 'error' ? 'error' : 'info'} label={label} />
+        ) : (
+          statusSlot
+        )}
+      </View>
       {errorChip}
       {showList ? (
         <View style={[styles.dialBody, { minHeight: listMinHeight }]}>

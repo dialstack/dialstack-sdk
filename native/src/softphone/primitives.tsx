@@ -257,6 +257,13 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       paddingHorizontal: fs(12, 8),
     },
     dialScreen: { position: 'relative', flex: 1, minHeight: 0, gap: D.space },
+    // One chip high: the connection chip or the emergency pill, never both.
+    statusRow: {
+      height: fs(26, 20),
+      flexShrink: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     keyboardDoneBar: {
       flexDirection: 'row',
       justifyContent: 'flex-end',
@@ -738,31 +745,29 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
     // A held or transfer row's name: the title size normally, row-sized when compact.
     rowName: { fontSize: fs(26, 15), fontWeight: '600', color: p.text },
 
-    e911: {
-      flexGrow: 0,
-      flexShrink: 0,
-      flexBasis: 'auto',
-      borderWidth: 1,
-      borderColor: p.border,
-      borderRadius: D.radius,
-      backgroundColor: p.surface,
-      overflow: 'hidden',
-    },
+    // A pill in the connection chip's row (the chip shows only while not
+    // connected, the pill only while connected), so it costs no keypad height.
+    e911: { alignSelf: 'center', maxWidth: '100%', flexShrink: 0 },
     e911Toggle: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      gap: fs(8, 6),
-      paddingVertical: fs(12, 6),
+      gap: 6,
+      maxWidth: '100%',
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: p.warning,
+      backgroundColor: p.surface,
+      paddingVertical: fs(4, 2),
       paddingHorizontal: fs(12, 8),
     },
+    e911ToggleConfirmed: { borderColor: p.border },
     e911ToggleText: {
       color: p.warning,
-      fontSize: fs(13, 11),
+      fontSize: fs(12, 10),
       fontWeight: '600',
-      textAlign: 'center',
       flexShrink: 1,
     },
+    e911ToggleTextConfirmed: { color: p.textSecondary },
 
     e911Backdrop: {
       flex: 1,
@@ -805,6 +810,28 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
     },
     e911ChoiceAddr: { flex: 1, fontSize: 15, color: p.text },
     e911ChoiceCta: { fontSize: 13, fontWeight: '600', color: p.accent },
+    e911ChoiceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    e911ChoiceFill: { flex: 1 },
+    e911ChoiceCurrent: { borderColor: p.accent },
+    e911ChoiceRemoving: { borderColor: p.danger, flexWrap: 'wrap' },
+    e911ChoiceBody: { flex: 1, gap: 2, minWidth: 140 },
+    e911ChoiceNote: { fontSize: 13, color: p.textSecondary },
+    e911Remove: { padding: 10, borderRadius: 999 },
+    e911SmallBtn: {
+      borderWidth: 1,
+      borderColor: p.border,
+      borderRadius: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+    },
+    e911SmallBtnText: { color: p.text, fontWeight: '600', fontSize: 14 },
+    e911SmallBtnDanger: {
+      backgroundColor: p.danger,
+      borderRadius: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+    },
+    e911SmallBtnDangerText: { color: '#fff', fontWeight: '600', fontSize: 14 },
 
     e911LocateBtn: {
       flexDirection: 'row',

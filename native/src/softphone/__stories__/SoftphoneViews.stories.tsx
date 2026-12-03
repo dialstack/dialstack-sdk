@@ -62,6 +62,35 @@ const SAVED_ADDRESS = {
   created_at: '2026-01-01T00:00:00Z',
 };
 
+const OTHER_ADDRESS = {
+  id: 'ea_2',
+  address: {
+    address_number: '1200',
+    street: 'Congress Ave',
+    city: 'Austin',
+    state: 'TX',
+    postal_code: '78701',
+    country: 'US',
+  },
+  registered_ip: null,
+  created_at: '2026-01-02T00:00:00Z',
+};
+
+const LONG_ADDRESS = {
+  id: 'ea_long',
+  address: {
+    address_number: '10450',
+    street: 'North Martin Luther King Junior Memorial Parkway',
+    unit: 'Suite 2200',
+    city: 'Oklahoma City',
+    state: 'OK',
+    postal_code: '73131',
+    country: 'US',
+  },
+  registered_ip: null,
+  created_at: '2026-01-03T00:00:00Z',
+};
+
 const displayNumber = (value: string): string => formatDisplayNumber(value);
 
 const pad = (palette: Palette, over: Partial<React.ComponentProps<typeof DialPadView>> = {}) => (
@@ -93,6 +122,19 @@ const emergency = (
     {...over}
   />
 );
+
+// The pill once the location is confirmed, as a connected dial screen shows it.
+const confirmedPill = (
+  palette: Palette,
+  over: Partial<React.ComponentProps<typeof EmergencyBannerView>> = {}
+) =>
+  emergency(palette, {
+    confirmed: true,
+    currentId: SAVED_ADDRESS.id,
+    savedAddresses: [SAVED_ADDRESS, OTHER_ADDRESS],
+    onRemove: async () => {},
+    ...over,
+  });
 
 const incoming = (
   palette: Palette,
@@ -164,17 +206,14 @@ const Grid: React.FC<{ palette: Palette; size?: HostSize }> = ({ palette, size }
       {pad(palette)}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · e911 banner" palette={palette} size={size}>
-      {emergency(palette)}
-      {pad(palette, { compact: true })}
+      {pad(palette, { statusSlot: emergency(palette) })}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · e911 banner · directory" palette={palette} size={size}>
-      {emergency(palette)}
-      {pad(palette, { compact: true, directory: presenceDirectory })}
+      {pad(palette, { statusSlot: emergency(palette), directory: presenceDirectory })}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · e911 banner · directory, typing" palette={palette} size={size}>
-      {emergency(palette)}
       {pad(palette, {
-        compact: true,
+        statusSlot: emergency(palette),
         directory: presenceDirectory,
         destination: '100',
         canCall: true,
@@ -182,34 +221,50 @@ const Grid: React.FC<{ palette: Palette; size?: HostSize }> = ({ palette, size }
     </SoftphoneFrame>
 
     <SoftphoneFrame label="dial · error chip" palette={palette} size={size}>
-      {pad(palette, { errorChip: <ErrorChip palette={palette} /> })}
+      {pad(palette, {
+        statusSlot: confirmedPill(palette),
+        errorChip: <ErrorChip palette={palette} />,
+      })}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · e911 + error chip" palette={palette} size={size}>
-      {emergency(palette)}
-      {pad(palette, { compact: true, errorChip: <ErrorChip palette={palette} /> })}
+      {pad(palette, { statusSlot: emergency(palette), errorChip: <ErrorChip palette={palette} /> })}
     </SoftphoneFrame>
     <SoftphoneFrame label="in call · error chip" palette={palette} size={size}>
       {call(palette, { errorChip: <ErrorChip palette={palette} /> })}
     </SoftphoneFrame>
 
     <SoftphoneFrame label="dial · idle" palette={palette} size={size}>
-      {pad(palette)}
+      {pad(palette, { statusSlot: confirmedPill(palette) })}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · typed" palette={palette} size={size}>
-      {pad(palette, { destination: '1002', canCall: true })}
+      {pad(palette, { statusSlot: confirmedPill(palette), destination: '1002', canCall: true })}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · directory, nothing typed" palette={palette} size={size}>
-      {pad(palette, { directory: presenceDirectory })}
+      {pad(palette, { statusSlot: confirmedPill(palette), directory: presenceDirectory })}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · typing with matches" palette={palette} size={size}>
-      {pad(palette, { directory: presenceDirectory, destination: '100', canCall: true })}
+      {pad(palette, {
+        statusSlot: confirmedPill(palette),
+        directory: presenceDirectory,
+        destination: '100',
+        canCall: true,
+      })}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · match picked" palette={palette} size={size}>
       {pad(palette, {
+        statusSlot: confirmedPill(palette),
         directory: presenceDirectory,
         destination: '1002',
         picked: presenceDirectory[1],
         canCall: true,
+      })}
+    </SoftphoneFrame>
+    <SoftphoneFrame label="dial · e911 confirmed · long address" palette={palette} size={size}>
+      {pad(palette, {
+        statusSlot: confirmedPill(palette, {
+          currentId: LONG_ADDRESS.id,
+          savedAddresses: [LONG_ADDRESS, SAVED_ADDRESS],
+        }),
       })}
     </SoftphoneFrame>
     <SoftphoneFrame label="dial · connecting" palette={palette} size={size}>
@@ -335,8 +390,30 @@ export const BrandedDark: Story = { render: () => <Grid palette={brandedDarkPale
 export const EmergencyForm: Story = {
   render: () => (
     <SoftphoneFrame label="dial · e911 open" palette={lightPalette}>
-      {emergency(lightPalette, { defaultOpen: true })}
-      {pad(lightPalette)}
+      {pad(lightPalette, { statusSlot: emergency(lightPalette, { defaultOpen: true }) })}
+    </SoftphoneFrame>
+  ),
+};
+
+// The confirmed pill opens the same sheet in change mode: the address in use
+// marked, the others switchable or removable.
+export const EmergencyChange: Story = {
+  render: () => (
+    <SoftphoneFrame label="dial · e911 change" palette={lightPalette}>
+      {pad(lightPalette, { statusSlot: confirmedPill(lightPalette, { defaultOpen: true }) })}
+    </SoftphoneFrame>
+  ),
+};
+
+export const EmergencyRemoving: Story = {
+  render: () => (
+    <SoftphoneFrame label="dial · e911 change · removing" palette={lightPalette}>
+      {pad(lightPalette, {
+        statusSlot: confirmedPill(lightPalette, {
+          defaultOpen: true,
+          defaultRemovingId: OTHER_ADDRESS.id,
+        }),
+      })}
     </SoftphoneFrame>
   ),
 };

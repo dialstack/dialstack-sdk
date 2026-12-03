@@ -168,3 +168,28 @@ export const AttendedTransfer: Story = {
     expect(canvas.getByLabelText('Hold')).toBeInTheDocument();
   },
 };
+
+/** The pill shows the confirmed street → switch to another saved address →
+ *  remove the old one; the address in use never offers a remove. */
+export const ChangeEmergencyLocation: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await connected(canvas);
+
+    const pill = await canvas.findByLabelText('Emergency location: 500 Terry A Francois Blvd');
+    await userEvent.click(pill);
+    expect(canvas.getByText('Used for calls from here')).toBeInTheDocument();
+    expect(canvas.queryByLabelText(/^Remove: 500 Terry/)).not.toBeInTheDocument();
+
+    await userEvent.click(canvas.getByText("Yes, I'm here"));
+    const moved = await canvas.findByLabelText('Emergency location: 1200 Congress Ave');
+    expect(currentController!.current!.presentedEmergencyAddressId).toBe('ea_office');
+
+    await userEvent.click(moved);
+    expect(canvas.queryByLabelText(/^Remove: 1200 Congress/)).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByLabelText(/^Remove: 500 Terry/));
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(canvas.queryByText(/500 Terry/)).not.toBeInTheDocument());
+    expect(canvas.getByText('Used for calls from here')).toBeInTheDocument();
+  },
+};

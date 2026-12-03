@@ -37,7 +37,7 @@ import { useLatestRef } from './useLatestRef';
  * minimal stub with just these members.
  */
 export interface PhoneE911Api {
-  /** List the user's saved emergency addresses (auto-paginating; we read the first page). */
+  /** List the user's saved emergency addresses (auto-paginating; the hook reads every page). */
   listEmergencyAddresses: () => PaginatedList<ListResponse<EmergencyAddress>>;
   /** Create + validate a new emergency address (does not bind it). */
   setEmergencyAddress: (input: EmergencyAddressInput) => Promise<EmergencyAddress>;
@@ -57,6 +57,8 @@ export interface PhoneE911Api {
     id: string,
     options?: { anchor?: boolean }
   ) => Promise<{ bound: boolean }>;
+  /** Delete a saved emergency address. */
+  deleteEmergencyAddress: (id: string) => Promise<void>;
 }
 
 export interface UseEmergencyBindingOptions {
@@ -84,6 +86,11 @@ export interface UseEmergencyBinding {
   bound: boolean;
   /** Saved addresses to offer as "Are you here?" choices. */
   savedAddresses: EmergencyAddress[];
+  /**
+   * The saved address this session presents to 911, or null when there is none.
+   * Confirmed for this network only while `bound` is true.
+   */
+  current: EmergencyAddress | null;
   /** True while an address submit (confirm/create) is in flight. */
   submitting: boolean;
   /** Last error (e.g. a carrier rejection). */
@@ -94,6 +101,11 @@ export interface UseEmergencyBinding {
   confirm: (id: string) => Promise<void>;
   /** Create + validate a new address, then bind it. */
   create: (input: EmergencyAddressInput) => Promise<void>;
+  /**
+   * Delete a saved address other than `current`. The current one is refused:
+   * the session would go on presenting an address that no longer exists.
+   */
+  remove: (id: string) => Promise<void>;
 }
 
 // Shown when a rebind was interrupted (transport_closed: the socket dropped or
@@ -106,6 +118,17 @@ const INTERRUPTED_MESSAGE = 'Connection interrupted. Please try again.';
 const REBIND_SPINNER_TIMEOUT_MS = 8000;
 const REBIND_TIMEOUT_MESSAGE = 'Timed out confirming your location. Please try again.';
 // The server answered but would not bind the address on this network.
+/**
+ * `remove()` refused an address calls report, or will once a pending switch
+ * lands. The views show their own localized message for it.
+ */
+export class EmergencyAddressInUseError extends Error {
+  constructor() {
+    super('This emergency address is in use and cannot be removed');
+    this.name = 'EmergencyAddressInUseError';
+  }
+}
+
 const REBIND_DENIED_MESSAGE = "We couldn't confirm this address on this network. Please try again.";
 
 function isBenignInterruption(e: unknown): boolean {
@@ -154,6 +177,7 @@ export function useEmergencyBinding(
   const [bound, setBound] = useState(false);
   const [denied, setDenied] = useState(false);
   const [savedAddresses, setSavedAddresses] = useState<EmergencyAddress[]>([]);
+  const [currentId, setCurrentId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Read inside the post-connect effect WITHOUT retriggering it: listing
   // `submitting` as a dep re-ran the whole address-list fetch on both edges of
@@ -175,6 +199,7 @@ export function useEmergencyBinding(
   // Bumped per submit so a late-settle reconcile can't clobber a newer submit's
   // state. (A post-unmount setError is a React no-op, so no mounted guard needed.)
   const submitGen = useRef(0);
+  const pendingIdRef = useRef<string | null>(null);
 
   // Reset ALL session-scoped state when the identity (token) changes — a different
   // user is now on this (possibly shared) client. Without this the prior user's
@@ -189,6 +214,7 @@ export function useEmergencyBinding(
     setBound(false);
     setDenied(false);
     setSavedAddresses([]);
+    setCurrentId(null);
     setError(null);
     setLoading(!disabled);
   }, [identityKey, disabled]);
@@ -208,9 +234,8 @@ export function useEmergencyBinding(
     if (connection !== 'connected') {
       // Never resolve loading off a transient 'connecting'/'reconnecting' — those
       // are on the way to 'connected'. But a terminal 'disconnected'/'error' will
-      // not reach 'connected' on its own, so stop showing the loading state (the
-      // banner hides while loading, which would otherwise suppress the E911 prompt
-      // forever on a session that authenticated but never connected).
+      // not reach 'connected' on its own, so stop reporting loading: a session
+      // that never connects would otherwise say it is still checking forever.
       if (connection === 'disconnected' || connection === 'error') {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- resolve loading on a terminal non-connected state
         setLoading(false);
@@ -221,7 +246,9 @@ export function useEmergencyBinding(
     (async () => {
       try {
         const phone = phoneRef.current;
-        const addrs = (await phone.listEmergencyAddresses()).data;
+        // Every page: the presented address may be older than the first page,
+        // and missing it would rebind the newest address in its place.
+        const addrs = await phone.listEmergencyAddresses().autoPagingToArray();
         if (cancelled) return;
         setSavedAddresses(addrs);
         // Resolve the "active" address by the id the phone PRESENTED this session,
@@ -235,6 +262,8 @@ export function useEmergencyBinding(
           setBound(false);
           return;
         }
+        // Mid-submit, the submit owns which address is current.
+        if (!submittingRef.current) setCurrentId(active.id);
         if (!autoAdoptedRef.current && !denied) {
           autoAdoptedRef.current = true;
           // This shortcut has OSCILLATED — do NOT "simplify" to either extreme; the
@@ -314,28 +343,32 @@ export function useEmergencyBinding(
       // `denied`; the denial still throws so the banner keeps the form (and what
       // the user typed) open with a reason. Skipped if a newer submit superseded
       // this one.
-      const applyVerdict = ({ bound: ok }: RebindResult) => {
+      const applyVerdict = (id: string, { bound: ok }: RebindResult) => {
         if (submitGen.current !== gen) return;
         setBound(ok);
+        // The server made this address the session's, bound or not.
+        setCurrentId(id);
         if (!ok) throw new Error(REBIND_DENIED_MESSAGE);
         // No fresh 'connected' re-runs the list effect after an in-band bind, so
         // pick up a just-created address (and the new anchor) here. Best-effort.
         phoneRef.current
           .listEmergencyAddresses()
-          .then((page) => {
-            if (submitGen.current === gen) setSavedAddresses(page.data);
+          .autoPagingToArray()
+          .then((addrs) => {
+            if (submitGen.current === gen) setSavedAddresses(addrs);
           })
           .catch(() => {});
       };
       // Fires only when the cap already rejected and the rebind then settles: apply
       // the verdict and clear the false timeout on late success, show the real
       // reason on late failure.
+      let submittedId = '';
       const onLateSettle = (lateError: Error | null, result?: RebindResult) => {
         if (submitGen.current !== gen) return;
         setError(lateError ? errorFor(lateError) : null);
         if (!result) return;
         try {
-          applyVerdict(result);
+          applyVerdict(submittedId, result);
         } catch (e) {
           setError(errorFor(e));
         }
@@ -346,8 +379,20 @@ export function useEmergencyBinding(
       autoAdoptedRef.current = true;
       try {
         const id = await prep();
+        submittedId = id;
         const rebind = phoneRef.current.rebindEmergencyAddress(id, { anchor: true });
-        applyVerdict(await withSpinnerTimeout(rebind, onLateSettle));
+        // Until the rebind settles, even past the spinner cap, the address may
+        // become the one calls report, so it must not be removed.
+        pendingIdRef.current = id;
+        rebind
+          .then(
+            () => undefined,
+            () => undefined
+          )
+          .finally(() => {
+            if (pendingIdRef.current === id) pendingIdRef.current = null;
+          });
+        applyVerdict(id, await withSpinnerTimeout(rebind, onLateSettle));
       } catch (e) {
         setError(errorFor(e));
         throw e;
@@ -374,10 +419,45 @@ export function useEmergencyBinding(
     (input: EmergencyAddressInput) =>
       // Create the address, then present it — creating alone binds nothing.
       runRebind('Failed to save emergency address', async () => {
-        return (await phoneRef.current.setEmergencyAddress(input)).id;
+        const created = await phoneRef.current.setEmergencyAddress(input);
+        // Saved whatever the bind's verdict, so it is listed (and can name the
+        // current address) before the post-bind refresh lands.
+        setSavedAddresses((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
+        return created.id;
       }),
     [runRebind, phoneRef]
   );
 
-  return { loading, bound, savedAddresses, submitting, error, onNetworkChanged, confirm, create };
+  const currentIdRef = useLatestRef(currentId);
+  const remove = useCallback(
+    async (id: string) => {
+      // The presented id too: it is what calls report, even before currentId
+      // catches up with it. And a pending switch's, which may land any moment.
+      if (
+        id === currentIdRef.current ||
+        id === phoneRef.current.presentedEmergencyAddressId ||
+        id === pendingIdRef.current
+      ) {
+        throw new EmergencyAddressInUseError();
+      }
+      await phoneRef.current.deleteEmergencyAddress(id);
+      setSavedAddresses((prev) => prev.filter((a) => a.id !== id));
+    },
+    [phoneRef, currentIdRef]
+  );
+
+  const current = savedAddresses.find((a) => a.id === currentId) ?? null;
+
+  return {
+    loading,
+    bound,
+    savedAddresses,
+    current,
+    submitting,
+    error,
+    onNetworkChanged,
+    confirm,
+    create,
+    remove,
+  };
 }

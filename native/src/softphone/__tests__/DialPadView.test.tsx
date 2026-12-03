@@ -73,3 +73,18 @@ describe('native DialPadView directory', () => {
     expect(screen.getByLabelText('Matching contacts')).toBeTruthy();
   });
 });
+
+describe('native DialPadView status row', () => {
+  const slot = <span>Emergency pill</span>;
+
+  it('shows the status slot while connected', () => {
+    renderPad({ statusSlot: slot });
+    expect(screen.getByText('Emergency pill')).toBeTruthy();
+  });
+
+  it('shows the connection chip in its place while connecting', () => {
+    renderPad({ statusSlot: slot, connection: 'connecting' });
+    expect(screen.queryByText('Emergency pill')).toBeNull();
+    expect(screen.getByText(defaultLocale.softphone.connecting)).toBeTruthy();
+  });
+});

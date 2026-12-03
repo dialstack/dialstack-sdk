@@ -92,13 +92,13 @@ const SoftphoneScreens: React.FC<{ autoFocusDestination?: boolean }> = ({
 };
 
 /**
- * The batteries-included dial screen: the E911 prompt above the dial pad. Since
- * `DialPad` no longer bundles the banner (so a modular consumer can place it
+ * The batteries-included dial screen: the E911 pill over the dial pad. Since
+ * `DialPad` doesn't bundle the pill (so a modular consumer can place it
  * anywhere), the drop-in composes the two here — `<EmergencyBanner>` in its own
- * scoped wrapper above `<DialPad>`. Each piece brings its own `.ds-softphone`
- * scope wrapper (the banner's is empty and collapses to nothing when the banner
- * self-hides), so this changes no `DialPad` contract. The banner self-hides when
- * E911 doesn't apply (host-managed, already bound, or a call is active).
+ * scoped wrapper before `<DialPad>`. Here its wrapper is zero-height and the
+ * pill floats over the dial pad's connection-chip slot (styles.ts), so this
+ * changes no `DialPad` contract and costs no keypad height. The pill self-hides
+ * when E911 doesn't apply (host-managed, not connected, or a call is active).
  */
 const DialScreen: React.FC<{ autoFocusDestination?: boolean }> = ({ autoFocusDestination }) => {
   const { scope } = useSoftphone();

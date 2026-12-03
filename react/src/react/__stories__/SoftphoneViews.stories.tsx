@@ -172,6 +172,30 @@ const SAVED_ADDRESS = {
   created_at: '2026-01-01T00:00:00Z',
 };
 
+const OTHER_ADDRESS = {
+  ...SAVED_ADDRESS,
+  id: 'ea_2',
+  address: {
+    address_number: '1200',
+    street: 'Congress Ave',
+    city: 'Austin',
+    state: 'TX',
+    postal_code: '78701',
+  },
+};
+
+const LONG_ADDRESS = {
+  ...SAVED_ADDRESS,
+  id: 'ea_long',
+  address: {
+    address_number: '10450',
+    street: 'North Martin Luther King Junior Parkway East Frontage Road',
+    city: 'Sacramento',
+    state: 'CA',
+    postal_code: '95835',
+  },
+};
+
 const emergency = (over: Partial<React.ComponentProps<typeof EmergencyBannerView>> = {}) => (
   <EmergencyBannerView
     savedAddresses={[SAVED_ADDRESS]}
@@ -183,6 +207,16 @@ const emergency = (over: Partial<React.ComponentProps<typeof EmergencyBannerView
     {...over}
   />
 );
+
+// The pill once the location is confirmed: shows the street, opens change mode.
+const confirmedPill = (over: Partial<React.ComponentProps<typeof EmergencyBannerView>> = {}) =>
+  emergency({
+    savedAddresses: [SAVED_ADDRESS, OTHER_ADDRESS],
+    confirmed: true,
+    currentId: SAVED_ADDRESS.id,
+    onRemove: async () => {},
+    ...over,
+  });
 
 const dialScreen = (
   banner: React.ReactNode,
@@ -300,14 +334,49 @@ const AllCells: React.FC = () => (
       {dialScreen(emergency({ defaultExpanded: true, defaultAddingNew: true }))}
     </Cell>
 
-    <Cell label="dial · idle">{dial()}</Cell>
-    <Cell label="dial · typed">{dial({ destination: '1002', canCall: true })}</Cell>
-    <Cell label="dial · directory, nothing typed">{dial({ directory: presenceDirectory })}</Cell>
+    <Cell label="dial · e911 confirmed · long address">
+      {dialScreen(
+        confirmedPill({
+          savedAddresses: [LONG_ADDRESS, SAVED_ADDRESS],
+          currentId: LONG_ADDRESS.id,
+        })
+      )}
+    </Cell>
+    <Cell label="dial · e911 change">{dialScreen(confirmedPill({ defaultExpanded: true }))}</Cell>
+    <Cell label="dial · e911 change · removing">
+      {dialScreen(confirmedPill({ defaultExpanded: true, defaultRemovingId: OTHER_ADDRESS.id }))}
+    </Cell>
+    <Cell label="dial · e911 change · switching">
+      {dialScreen(confirmedPill({ defaultExpanded: true, submitting: true }))}
+    </Cell>
+    <Cell label="dial · e911 change · error">
+      {dialScreen(
+        confirmedPill({
+          defaultExpanded: true,
+          error: "We couldn't confirm this address on this network. Please try again.",
+        })
+      )}
+    </Cell>
+    <Cell label="dial · e911 change · new location">
+      {dialScreen(confirmedPill({ defaultExpanded: true, defaultAddingNew: true }))}
+    </Cell>
+
+    <Cell label="dial · idle">{dialScreen(confirmedPill())}</Cell>
+    <Cell label="dial · typed">
+      {dialScreen(confirmedPill(), { destination: '1002', canCall: true })}
+    </Cell>
+    <Cell label="dial · directory, nothing typed">
+      {dialScreen(confirmedPill(), { directory: presenceDirectory })}
+    </Cell>
     <Cell label="dial · typing with matches">
-      {dial({ directory: presenceDirectory, destination: '100', canCall: true })}
+      {dialScreen(confirmedPill(), {
+        directory: presenceDirectory,
+        destination: '100',
+        canCall: true,
+      })}
     </Cell>
     <Cell label="dial · match picked">
-      {dial({
+      {dialScreen(confirmedPill(), {
         directory: presenceDirectory,
         destination: '1002',
         picked: presenceDirectory[1],

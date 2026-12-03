@@ -1201,13 +1201,13 @@ export class DialStackPhone {
   /**
    * List the user's saved emergency addresses (location profiles).
    *
-   * Auto-paginating: `await` it for the first page envelope, or iterate the
-   * full collection with `autoPagingEach()` / `autoPagingToArray()` —
-   * subsequent pages are fetched lazily.
+   * The first page holds up to 100 addresses, more than a user can keep, so it
+   * is the whole list. It is still auto-paginating: `await` it for the page
+   * envelope, or use `autoPagingEach()` / `autoPagingToArray()`.
    */
   listEmergencyAddresses(): PaginatedList<ListResponse<EmergencyAddress>> {
     const fetchPage = (url: string) => this.apiRequest<ListResponse<EmergencyAddress>>('GET', url);
-    return createPaginatedList(fetchPage('/v1/me/emergency-addresses'), fetchPage);
+    return createPaginatedList(fetchPage('/v1/me/emergency-addresses?limit=100'), fetchPage);
   }
 
   /**

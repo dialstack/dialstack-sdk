@@ -1,10 +1,12 @@
 /**
- * EmergencyBanner (RN) — the built-in "set your emergency location" (E911)
- * prompt shown above the dial pad while the session's emergency address is
- * unbound. A compact banner opens a mobile Modal form (the web's cramped inline
- * two-column layout is unusable on a phone under the keyboard).
+ * EmergencyBanner (RN) — the built-in emergency location (E911) pill above the
+ * dial pad. Unconfirmed, it prompts in warning colours; confirmed, it shows the
+ * street and opens in change mode to switch or remove saved addresses. Either
+ * way it opens a mobile Modal (the web's inline dropdown is unusable on a phone
+ * under the keyboard).
  *
- * Hidden when the host manages E911, while binding is loading, or once bound.
+ * Hidden when the host manages E911, while binding is loading, during a call,
+ * or while not connected (the connection chip takes its row then).
  * Reads the E911 flow from the softphone context; owns only its modal/form state.
  *
  * If the host passed a `locationProvider`, the form offers "Use my current
@@ -16,10 +18,19 @@ import { useSoftphone } from '../SoftphoneProvider';
 import { EmergencyBannerView } from './views/EmergencyBannerView';
 
 export function EmergencyBanner(): React.JSX.Element | null {
-  const { emergency, emergencyManagedByHost, activeCall, locationProvider, t, palette } =
-    useSoftphone();
+  const {
+    emergency,
+    emergencyManagedByHost,
+    activeCall,
+    connection,
+    locationProvider,
+    t,
+    palette,
+  } = useSoftphone();
 
-  if (emergencyManagedByHost || emergency.loading || emergency.bound || activeCall) return null;
+  if (emergencyManagedByHost || emergency.loading || activeCall || connection !== 'connected') {
+    return null;
+  }
 
   return (
     <EmergencyBannerView
@@ -31,6 +42,9 @@ export function EmergencyBanner(): React.JSX.Element | null {
       onConfirm={emergency.confirm}
       onCreate={emergency.create}
       locationProvider={locationProvider}
+      confirmed={emergency.bound}
+      currentId={emergency.current?.id ?? null}
+      onRemove={emergency.remove}
     />
   );
 }

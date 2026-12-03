@@ -1,13 +1,18 @@
 /**
- * EmergencyBanner — the built-in "set your emergency location" (E911) prompt
- * shown above the dial pad while the session's emergency address is unbound.
+ * EmergencyBanner — the built-in emergency location (E911) pill.
  *
- * Shown only on the idle dialer: the user sets a location before dialing (the
- * server is the authority on outbound PSTN). Hidden when the host manages E911
- * (emergencyAddressId supplied), while binding is loading, once bound, or while
- * a call is active. Submitting an address forces a reconnect, so the dial pad
- * disables placing calls (`canPlaceCall` reads `emergency.submitting`) until it
- * settles — otherwise a call started mid-reconnect would be dropped.
+ * Until the session's address is confirmed for this network it prompts ("Set
+ * your emergency location") and opens the address picker; once confirmed it
+ * shows the street calls report and opens the same picker to change it. The
+ * drop-in Softphone lays it over the dial pad's connection-chip slot, so it
+ * takes no height.
+ *
+ * Shown only on the idle dialer while connected: the connection chip owns the
+ * slot otherwise, and an address can only be confirmed on a live connection.
+ * Hidden when the host manages E911 (emergencyAddressId supplied), while
+ * binding is loading, or while a call is active. While an address is being
+ * bound the dial pad disables placing calls (`canPlaceCall` reads
+ * `emergency.submitting`).
  *
  * Reads the E911 flow (`emergency`) from the softphone context; owns only its own
  * expand/form UI state.
@@ -18,11 +23,11 @@ import { useSoftphone } from '../provider/SoftphoneProvider';
 import { EmergencyBannerView } from './views/EmergencyBannerView';
 
 export const EmergencyBanner: React.FC = () => {
-  const { emergency, emergencyManagedByHost, activeCall, t, scope } = useSoftphone();
+  const { emergency, emergencyManagedByHost, activeCall, connection, t, scope } = useSoftphone();
 
-  // Only prompt on the idle dialer — never over an active call (the prompt is
-  // for setting up outbound PSTN before dialing, not mid-conversation).
-  if (emergencyManagedByHost || emergency.loading || emergency.bound || activeCall) return null;
+  if (emergencyManagedByHost || emergency.loading || activeCall || connection !== 'connected') {
+    return null;
+  }
 
   return (
     <EmergencyBannerView
@@ -31,6 +36,9 @@ export const EmergencyBanner: React.FC = () => {
       error={emergency.error}
       onConfirm={emergency.confirm}
       onCreate={emergency.create}
+      confirmed={emergency.bound}
+      currentId={emergency.current?.id ?? null}
+      onRemove={emergency.remove}
       scope={scope}
       t={t}
     />

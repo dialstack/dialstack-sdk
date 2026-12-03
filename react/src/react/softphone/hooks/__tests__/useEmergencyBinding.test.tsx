@@ -1,5 +1,6 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import {
+  EmergencyAddressInUseError,
   useEmergencyBinding,
   type PhoneE911Api,
   type UseEmergencyBindingOptions,
@@ -19,6 +20,7 @@ interface PhoneSpies {
   save: jest.Mock;
   getPresentedAddressId: jest.Mock;
   rebindEmergencyAddress: jest.Mock;
+  remove: jest.Mock;
 }
 
 // Build the (phone, options) pair the hook takes. The hook depends on the phone
@@ -44,17 +46,20 @@ function makeDeps(over: Partial<PhoneSpies & UseEmergencyBindingOptions> = {}): 
     // return the anchored address id.
     getPresentedAddressId: jest.fn().mockReturnValue(null),
     rebindEmergencyAddress: jest.fn().mockResolvedValue({ bound: true }),
+    remove: jest.fn().mockResolvedValue(undefined),
     ...spyOverrides,
   };
   const phone: PhoneE911Api = {
     // The real listEmergencyAddresses returns an auto-paginating list; the hook
-    // awaits it and reads `.data`. Wrap the spy's array in a page-shaped object.
-    listEmergencyAddresses: () => Promise.resolve(spies.list()).then((data) => ({ data })) as never,
+    // reads every page with autoPagingToArray.
+    listEmergencyAddresses: () =>
+      ({ autoPagingToArray: () => Promise.resolve(spies.list()) }) as never,
     setEmergencyAddress: spies.save,
     get presentedEmergencyAddressId() {
       return spies.getPresentedAddressId();
     },
     rebindEmergencyAddress: spies.rebindEmergencyAddress,
+    deleteEmergencyAddress: spies.remove,
   };
   const options: UseEmergencyBindingOptions = {
     disabled: disabled ?? false,
@@ -607,6 +612,184 @@ describe('useEmergencyBinding rebind completion', () => {
       });
       // The cap resolved loading so the banner can show — not held to ~20s.
       expect(result.current.loading).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('useEmergencyBinding changing the address', () => {
+  it('exposes the presented address as current once bound', async () => {
+    const { phone, options } = makeDeps({
+      list: jest.fn().mockResolvedValue([addr('ea_2'), addr('ea_1', '10.0.0.1')]),
+      getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+    });
+    const { result } = renderHook(() => useEmergencyBinding(phone, options));
+
+    await waitFor(() => expect(result.current.bound).toBe(true));
+    expect(result.current.current?.id).toBe('ea_1');
+  });
+
+  it('moves current to a confirmed address while already bound, staying bound', async () => {
+    const { phone, options, spies } = makeDeps({
+      list: jest.fn().mockResolvedValue([addr('ea_2'), addr('ea_1', '10.0.0.1')]),
+      getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+    });
+    const { result } = renderHook(() => useEmergencyBinding(phone, options));
+    await waitFor(() => expect(result.current.current?.id).toBe('ea_1'));
+
+    await act(async () => {
+      await result.current.confirm('ea_2');
+      // Let the post-bind list refresh land inside act.
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(spies.rebindEmergencyAddress).toHaveBeenCalledWith('ea_2', { anchor: true });
+    expect(result.current.bound).toBe(true);
+    expect(result.current.current?.id).toBe('ea_2');
+  });
+
+  it('ends unconfirmed when the server refuses the switch, as the server drops the old binding', async () => {
+    const { phone, options, spies } = makeDeps({
+      list: jest.fn().mockResolvedValue([addr('ea_2'), addr('ea_1', '10.0.0.1')]),
+      getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+    });
+    const { result } = renderHook(() => useEmergencyBinding(phone, options));
+    await waitFor(() => expect(result.current.bound).toBe(true));
+    spies.rebindEmergencyAddress.mockResolvedValueOnce({ bound: false });
+
+    await act(async () => {
+      await expect(result.current.confirm('ea_2')).rejects.toThrow();
+    });
+
+    expect(result.current.bound).toBe(false);
+    expect(result.current.error).not.toBeNull();
+  });
+
+  it('keeps the old address when the carrier rejects a new one', async () => {
+    const { phone, options, spies } = makeDeps({
+      list: jest.fn().mockResolvedValue([addr('ea_1', '10.0.0.1')]),
+      getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+      save: jest.fn().mockRejectedValue(new Error('Address could not be validated')),
+    });
+    const { result } = renderHook(() => useEmergencyBinding(phone, options));
+    await waitFor(() => expect(result.current.bound).toBe(true));
+    spies.rebindEmergencyAddress.mockClear();
+
+    await act(async () => {
+      await expect(
+        result.current.create({ street: 'Main', city: 'Austin', state: 'TX', postal_code: '1' })
+      ).rejects.toThrow();
+    });
+
+    expect(spies.rebindEmergencyAddress).not.toHaveBeenCalled();
+    expect(result.current.bound).toBe(true);
+    expect(result.current.current?.id).toBe('ea_1');
+  });
+
+  it('makes a newly created address current before the list refresh lands', async () => {
+    const created = addr('ea_new');
+    const { phone, options } = makeDeps({
+      list: jest
+        .fn()
+        .mockResolvedValueOnce([addr('ea_1', '10.0.0.1')])
+        .mockReturnValue(new Promise(() => {})),
+      getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+      save: jest.fn().mockResolvedValue(created),
+    });
+    const { result } = renderHook(() => useEmergencyBinding(phone, options));
+    await waitFor(() => expect(result.current.current?.id).toBe('ea_1'));
+
+    await act(() =>
+      result.current.create({
+        street: 'Main St',
+        city: 'Austin',
+        state: 'TX',
+        postal_code: '78701',
+      })
+    );
+
+    expect(result.current.current?.id).toBe('ea_new');
+    expect(result.current.savedAddresses.map((a) => a.id)).toEqual(['ea_new', 'ea_1']);
+  });
+
+  it('removes a saved address other than the current one', async () => {
+    const { phone, options, spies } = makeDeps({
+      list: jest.fn().mockResolvedValue([addr('ea_2'), addr('ea_1', '10.0.0.1')]),
+      getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+    });
+    const { result } = renderHook(() => useEmergencyBinding(phone, options));
+    await waitFor(() => expect(result.current.current?.id).toBe('ea_1'));
+
+    await act(() => result.current.remove('ea_2'));
+
+    expect(spies.remove).toHaveBeenCalledWith('ea_2');
+    expect(result.current.savedAddresses.map((a) => a.id)).toEqual(['ea_1']);
+    expect(result.current.bound).toBe(true);
+  });
+
+  it('refuses to remove the current address', async () => {
+    const { phone, options, spies } = makeDeps({
+      list: jest.fn().mockResolvedValue([addr('ea_2'), addr('ea_1', '10.0.0.1')]),
+      getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+    });
+    const { result } = renderHook(() => useEmergencyBinding(phone, options));
+    await waitFor(() => expect(result.current.current?.id).toBe('ea_1'));
+
+    await expect(result.current.remove('ea_1')).rejects.toThrow();
+    expect(spies.remove).not.toHaveBeenCalled();
+    expect(result.current.savedAddresses).toHaveLength(2);
+  });
+
+  it('refuses to remove the presented address before it is known as current', async () => {
+    const { phone, options, spies } = makeDeps({
+      // The list never lands, so current is not set yet.
+      list: jest.fn(() => new Promise<never>(() => {})),
+      getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+    });
+    const { result } = renderHook(() => useEmergencyBinding(phone, options));
+    expect(result.current.current).toBeNull();
+
+    await expect(result.current.remove('ea_1')).rejects.toThrow();
+    expect(spies.remove).not.toHaveBeenCalled();
+  });
+
+  it('refuses to remove the address of a switch still pending after the spinner cap', async () => {
+    jest.useFakeTimers();
+    try {
+      let resolveRebind!: () => void;
+      const { phone, options, spies } = makeDeps({
+        list: jest.fn().mockResolvedValue([addr('ea_2'), addr('ea_1', '10.0.0.1')]),
+        getPresentedAddressId: jest.fn().mockReturnValue('ea_1'),
+      });
+      const { result } = renderHook(() => useEmergencyBinding(phone, options));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      spies.rebindEmergencyAddress.mockImplementation(
+        () => new Promise<{ bound: boolean }>((res) => (resolveRebind = () => res({ bound: true })))
+      );
+
+      await act(async () => {
+        result.current.confirm('ea_2').catch(() => undefined);
+        await Promise.resolve();
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(8000);
+        await Promise.resolve();
+      });
+      expect(result.current.submitting).toBe(false);
+
+      await expect(result.current.remove('ea_2')).rejects.toBeInstanceOf(
+        EmergencyAddressInUseError
+      );
+      expect(spies.remove).not.toHaveBeenCalled();
+
+      await act(async () => {
+        resolveRebind();
+        await Promise.resolve();
+      });
     } finally {
       jest.useRealTimers();
     }

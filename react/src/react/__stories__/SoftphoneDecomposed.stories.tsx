@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import React from 'react';
 import { DialPad } from '../softphone/ui/DialPad';
+import { EmergencyBanner } from '../softphone/ui/EmergencyBanner';
 import { IncomingCall } from '../softphone/ui/IncomingCall';
 import { OngoingCall } from '../softphone/ui/OngoingCall';
 import {
@@ -9,17 +10,18 @@ import {
   useIncomingCall,
 } from '../softphone/provider/SoftphoneProvider';
 import type { AppearanceOptions } from '@dialstack/sdk-js';
+import { withMockPhone } from './support/with-mock-phone';
 
 // The "build your own" path: instead of the batteries-included <Softphone>, a
 // host composes the exported pieces (DialPad / IncomingCall / OngoingCall) under
 // the same <SoftphoneProvider> and picks which to show using the convenience
 // accessors (useIncomingCall / useActiveCall). This story documents that wiring.
 //
-// Like the <Softphone> story, these render with autoConnect={false}: the provider
-// opens a real WebSocket when connected, so the previewable state is the idle
-// dial pad. The incoming / in-call pieces self-hide with no live call (they
-// return null), so only the dial pad shows here; those live states are covered
-// by the interaction tests in ../__tests__/SoftphoneAccessors.test.tsx and
+// Like the <Softphone> story, these connect to an in-memory phone with no call,
+// so the previewable state is the idle dial pad under the emergency location
+// pill, here in normal flow where the host placed it. The incoming / in-call
+// pieces self-hide with no live call (they return null); those live states are
+// covered by ../__tests__/SoftphoneAccessors.test.tsx and
 // ../__tests__/Softphone.test.tsx, which mock the phone.
 
 // A minimal host-authored layout that switches pieces off the accessors — the
@@ -31,7 +33,12 @@ const BuildYourOwnSoftphone = (): React.JSX.Element => {
 
   if (incoming) return <IncomingCall />;
   if (activeCall) return <OngoingCall />;
-  return <DialPad />;
+  return (
+    <>
+      <EmergencyBanner />
+      <DialPad />
+    </>
+  );
 };
 
 interface StoryArgs {
@@ -40,8 +47,9 @@ interface StoryArgs {
 
 const meta: Meta<StoryArgs> = {
   title: 'React/Softphone (build your own)',
+  decorators: [withMockPhone()],
   render: ({ appearance }) => (
-    <SoftphoneProvider token="preview-token" autoConnect={false} appearance={appearance}>
+    <SoftphoneProvider token="preview-token" appearance={appearance}>
       <BuildYourOwnSoftphone />
     </SoftphoneProvider>
   ),

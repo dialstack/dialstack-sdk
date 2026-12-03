@@ -12,6 +12,8 @@ import {
 import {
   softphoneGlyphs,
   normalizeStateCode,
+  emergencyAddressLine,
+  useEmergencyChoices,
   type EmergencyAddressInput,
 } from '@dialstack/sdk-react/core';
 import type { Locale, SoftphonePalette } from '@dialstack/sdk-react/core';
@@ -37,7 +39,18 @@ export interface EmergencyBannerViewProps {
   onConfirm: (id: string) => Promise<void>;
   onCreate: (input: EmergencyAddressInput) => Promise<void>;
   locationProvider?: (() => Promise<Partial<EmergencyAddressInput>>) | null;
+  /**
+   * The location is confirmed for this network: the pill shows the address
+   * and opens in change mode instead of prompting.
+   */
+  confirmed?: boolean;
+  /** The address calls report now; marked in change mode and never removable. */
+  currentId?: string | null;
+  /** Delete a saved address. Without it, change mode offers no remove. */
+  onRemove?: (id: string) => Promise<void>;
   defaultOpen?: boolean;
+  /** Open with this address's remove confirmation showing. */
+  defaultRemovingId?: string;
 }
 
 export function EmergencyBannerView({
@@ -49,7 +62,11 @@ export function EmergencyBannerView({
   onConfirm,
   onCreate,
   locationProvider = null,
+  confirmed = false,
+  currentId = null,
+  onRemove,
   defaultOpen = false,
+  defaultRemovingId,
 }: EmergencyBannerViewProps): React.JSX.Element {
   const { roomy } = useRoomyHost();
   const styles = useMemo(() => makeStyles(palette, !roomy), [palette, roomy]);
@@ -58,6 +75,16 @@ export function EmergencyBannerView({
   const [form, setForm] = useState<EmergencyAddressInput>(EMPTY_FORM);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
+  const choiceState = useEmergencyChoices({
+    savedAddresses,
+    confirmed,
+    currentId,
+    onRemove,
+    defaultRemovingId,
+    t,
+  });
+  const { current, choices, label, removingId, removePending, removeError } = choiceState;
+  const title = current ? t('emergencyLocation') : t('emergencyPrompt');
 
   const openModal = () => {
     setChoosing(savedAddresses.length > 0);
@@ -67,9 +94,15 @@ export function EmergencyBannerView({
   const setField = (k: keyof EmergencyAddressInput) => (value: string) =>
     setForm((f) => ({ ...f, [k]: value }));
 
+  // The user closing it: not while a change saves, so a refusal is seen.
+  const dismiss = () => {
+    if (!submitting) closeModal();
+  };
+
   const closeModal = () => {
     setOpen(false);
     setLocateError(null);
+    choiceState.reset();
     setForm(EMPTY_FORM);
   };
 
@@ -114,14 +147,29 @@ export function EmergencyBannerView({
     <View style={styles.e911}>
       <Pressable
         onPress={openModal}
-        accessibilityLabel={t('emergencyPrompt')}
-        style={styles.e911Toggle}
+        accessibilityRole="button"
+        accessibilityLabel={current ? `${t('emergencyLocation')}: ${label}` : label}
+        style={[styles.e911Toggle, current && styles.e911ToggleConfirmed]}
       >
-        <Glyph glyph={softphoneGlyphs.location} size={16} color={palette.warning} />
-        <Text style={styles.e911ToggleText}>{t('emergencyPrompt')}</Text>
+        <Glyph
+          glyph={softphoneGlyphs.location}
+          size={14}
+          color={current ? palette.textSecondary : palette.warning}
+        />
+        <Text
+          style={[styles.e911ToggleText, current && styles.e911ToggleTextConfirmed]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+        <Glyph
+          glyph={softphoneGlyphs.chevronDown}
+          size={14}
+          color={current ? palette.textSecondary : palette.warning}
+        />
       </Pressable>
 
-      <Modal visible={open} animationType="slide" transparent onRequestClose={closeModal}>
+      <Modal visible={open} animationType="slide" transparent onRequestClose={dismiss}>
         <View style={styles.e911Backdrop}>
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -129,11 +177,11 @@ export function EmergencyBannerView({
           >
             <View style={styles.e911Sheet}>
               <View style={styles.e911Header}>
-                <Text style={styles.e911Title}>{t('emergencyPrompt')}</Text>
+                <Text style={styles.e911Title}>{title}</Text>
                 <Pressable
-                  onPress={closeModal}
+                  onPress={dismiss}
                   hitSlop={12}
-                  accessibilityLabel={t('emergencyBack')}
+                  accessibilityLabel={current ? t('emergencyClose') : t('emergencyBack')}
                 >
                   <Text style={styles.e911Close}>✕</Text>
                 </Pressable>
@@ -144,31 +192,85 @@ export function EmergencyBannerView({
                 contentContainerStyle={styles.e911ScrollContent}
                 keyboardShouldPersistTaps="handled"
               >
-                <Text style={styles.e911Hint}>{t('emergencyHint')}</Text>
+                <Text style={styles.e911Hint}>
+                  {current ? t('emergencyChangeHint') : t('emergencyHint')}
+                </Text>
 
                 {choosing &&
-                  savedAddresses.map((a) => (
-                    <Pressable
-                      key={a.id}
-                      disabled={submitting}
-                      onPress={() => confirm(a.id)}
-                      style={styles.e911Choice}
-                    >
-                      <Glyph glyph={softphoneGlyphs.location} size={16} color={palette.text} />
-                      <Text style={styles.e911ChoiceAddr}>
-                        {[
-                          a.address.address_number,
-                          a.address.street,
-                          a.address.city,
-                          a.address.state,
-                          a.address.postal_code,
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                      </Text>
-                      <Text style={styles.e911ChoiceCta}>{t('emergencyConfirm')}</Text>
-                    </Pressable>
-                  ))}
+                  choices.map((a) => {
+                    const line = emergencyAddressLine(a.address);
+                    if (current && a.id === current.id) {
+                      return (
+                        <View key={a.id} style={[styles.e911Choice, styles.e911ChoiceCurrent]}>
+                          <Glyph glyph={softphoneGlyphs.check} size={16} color={palette.accent} />
+                          <View style={styles.e911ChoiceBody}>
+                            <Text style={styles.e911ChoiceAddr}>{line}</Text>
+                            <Text style={styles.e911ChoiceNote}>{t('emergencyCurrent')}</Text>
+                          </View>
+                        </View>
+                      );
+                    }
+                    if (a.id === removingId) {
+                      return (
+                        <View key={a.id} style={[styles.e911Choice, styles.e911ChoiceRemoving]}>
+                          <View style={styles.e911ChoiceBody}>
+                            <Text style={styles.e911ChoiceAddr}>{t('emergencyRemoveConfirm')}</Text>
+                            <Text style={styles.e911ChoiceNote}>{line}</Text>
+                            {!!removeError && <Text style={styles.e911Error}>{removeError}</Text>}
+                          </View>
+                          <Pressable
+                            onPress={() => choiceState.remove(a.id)}
+                            disabled={removePending}
+                            accessibilityRole="button"
+                            style={styles.e911SmallBtnDanger}
+                          >
+                            <Text style={styles.e911SmallBtnDangerText}>
+                              {t('emergencyRemove')}
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={choiceState.cancelRemove}
+                            disabled={removePending}
+                            accessibilityRole="button"
+                            style={styles.e911SmallBtn}
+                          >
+                            <Text style={styles.e911SmallBtnText}>{t('emergencyKeep')}</Text>
+                          </Pressable>
+                        </View>
+                      );
+                    }
+                    return (
+                      <View key={a.id} style={styles.e911ChoiceRow}>
+                        <Pressable
+                          disabled={submitting}
+                          onPress={() => confirm(a.id)}
+                          style={[styles.e911Choice, styles.e911ChoiceFill]}
+                        >
+                          <Glyph glyph={softphoneGlyphs.location} size={16} color={palette.text} />
+                          <Text style={styles.e911ChoiceAddr}>{line}</Text>
+                          <Text style={styles.e911ChoiceCta}>{t('emergencyConfirm')}</Text>
+                        </Pressable>
+                        {current && onRemove && (
+                          <Pressable
+                            disabled={submitting}
+                            onPress={() => choiceState.askRemove(a.id)}
+                            hitSlop={6}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${t('emergencyRemove')}: ${line}`}
+                            style={styles.e911Remove}
+                          >
+                            <Glyph
+                              glyph={softphoneGlyphs.trash}
+                              size={18}
+                              color={palette.textSecondary}
+                            />
+                          </Pressable>
+                        )}
+                      </View>
+                    );
+                  })}
+
+                {choosing && !!error && <Text style={styles.e911Error}>{error}</Text>}
 
                 {choosing && (
                   <Pressable onPress={() => setChoosing(false)} style={styles.e911BtnSecondary}>

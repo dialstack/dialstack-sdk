@@ -25,11 +25,14 @@ import { DialPadView } from './views/DialPadView';
 export interface DialPadProps {
   autoFocusDestination?: boolean;
   compact?: boolean;
+  /** Shown in the status row while connected (see `DialPadView`). */
+  statusSlot?: React.ReactNode;
 }
 
 export function DialPad({
   autoFocusDestination = false,
   compact = false,
+  statusSlot = null,
 }: DialPadProps): React.JSX.Element {
   const { connection, placeCall, emergency, t, displayNumber, palette, directory } = useSoftphone();
   const { value: destination, picked, onType, pick } = useDialTarget();
@@ -54,6 +57,7 @@ export function DialPad({
       autoFocusDestination={autoFocusDestination}
       compact={compact}
       errorChip={<CallErrorChip />}
+      statusSlot={statusSlot}
       directory={directory}
       picked={picked}
       onPick={pickOrCall}

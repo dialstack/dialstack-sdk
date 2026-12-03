@@ -49,10 +49,12 @@ export { DialPad } from './ui/DialPad';
 export type { DialPadProps } from './ui/DialPad';
 export { IncomingCall, IncomingStack } from './ui/IncomingCall';
 export { OngoingCall } from './ui/OngoingCall';
-// The E911 prompt as a standalone piece — decoupled from `DialPad` so a modular
-// layout can place it anywhere (or omit it when the host manages E911). The
-// batteries-included `<Softphone>` renders it above its dial pad. Self-hides when
-// E911 doesn't apply (host-managed, already bound, or a call is active).
+// The emergency location pill as a standalone piece — decoupled from `DialPad`
+// so a modular layout can place it anywhere (or omit it when the host manages
+// E911). It prompts until a location is confirmed, then shows the street and
+// lets the user change it. The batteries-included `<Softphone>` lays it over its
+// dial pad's status slot. Self-hides when the host manages E911, while not
+// connected, or while a call is active.
 export { EmergencyBanner } from './ui/EmergencyBanner';
 
 // Shared call-state hooks + view-model helpers — the platform-agnostic layer the

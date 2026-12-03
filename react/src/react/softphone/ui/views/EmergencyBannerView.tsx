@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { softphoneGlyphs } from '../../core/icons';
-import { normalizeStateCode } from '../../core/emergency-address-form';
+import { emergencyAddressLine, normalizeStateCode } from '../../core/emergency-address-form';
+import { useEmergencyChoices } from '../../hooks/useEmergencyChoices';
 import { Glyph } from '../../../call-ui/Glyph';
 import { DEFAULT_SCOPE, type SoftphoneViewChrome } from './types';
 import type { EmergencyAddress, EmergencyAddressInput } from '@dialstack/sdk-webrtc';
@@ -20,8 +21,19 @@ export interface EmergencyBannerViewProps extends Pick<SoftphoneViewChrome, 't' 
   error: string | null;
   onConfirm: (id: string) => Promise<void>;
   onCreate: (input: EmergencyAddressInput) => Promise<void>;
+  /**
+   * The location is confirmed for this network: the pill shows the address
+   * and opens in change mode instead of prompting.
+   */
+  confirmed?: boolean;
+  /** The address calls report now; marked in change mode and never removable. */
+  currentId?: string | null;
+  /** Delete a saved address. Without it, change mode offers no remove. */
+  onRemove?: (id: string) => Promise<void>;
   defaultExpanded?: boolean;
   defaultAddingNew?: boolean;
+  /** Open with this address's remove confirmation showing. */
+  defaultRemovingId?: string;
 }
 
 export const EmergencyBannerView: React.FC<EmergencyBannerViewProps> = ({
@@ -30,21 +42,72 @@ export const EmergencyBannerView: React.FC<EmergencyBannerViewProps> = ({
   error,
   onConfirm,
   onCreate,
+  confirmed = false,
+  currentId = null,
+  onRemove,
   defaultExpanded = false,
   defaultAddingNew = false,
+  defaultRemovingId,
   scope = DEFAULT_SCOPE,
   t,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [addingNew, setAddingNew] = useState(defaultAddingNew);
   const [form, setForm] = useState<EmergencyAddressInput>(EMPTY_FORM);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+
+  const choiceState = useEmergencyChoices({
+    savedAddresses,
+    confirmed,
+    currentId,
+    onRemove,
+    defaultRemovingId,
+    t,
+  });
+  const { current, choices, label, removingId, removePending, removeError } = choiceState;
+  const resetChoices = choiceState.reset;
+
+  const close = useCallback(
+    (refocus: boolean) => {
+      setExpanded(false);
+      setAddingNew(false);
+      resetChoices();
+      if (refocus) toggleRef.current?.focus();
+    },
+    [resetChoices]
+  );
+
+  // Change mode is opened on purpose and has nothing to finish, so Escape and a
+  // click elsewhere put it away. The prompt keeps today's behavior: it stays
+  // open until the user confirms or toggles it. While a change is saving it
+  // stays open too, so a refusal shows where the user is looking.
+  const changeMode = current !== null;
+  useEffect(() => {
+    if (!expanded || !changeMode || submitting) return;
+    const onKey = (e: KeyboardEvent) => {
+      // An Escape another component already handled (a host dialog) is not ours.
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      close(true);
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) close(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [expanded, changeMode, submitting, close]);
 
   const setField = (k: keyof EmergencyAddressInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const confirm = (id: string) => {
     void onConfirm(id)
-      .then(() => setExpanded(false))
+      .then(() => close(confirmed))
       .catch(() => undefined);
   };
 
@@ -52,57 +115,128 @@ export const EmergencyBannerView: React.FC<EmergencyBannerViewProps> = ({
     e.preventDefault();
     void onCreate({ ...form, state: normalizeStateCode(form.state), unit: form.unit || undefined })
       .then(() => {
-        setExpanded(false);
-        setAddingNew(false);
+        close(confirmed);
+        setForm(EMPTY_FORM);
       })
       .catch(() => undefined);
   };
 
   return (
-    <div className={`${scope} ds-softphone ds-e911-root`}>
-      <div className={`ds-e911 ${expanded ? 'ds-e911-open' : ''}`}>
+    <div ref={rootRef} className={`${scope} ds-softphone ds-e911-root`}>
+      <div
+        className={`ds-e911 ${expanded ? 'ds-e911-open' : ''} ${current ? 'ds-e911-confirmed' : ''}`}
+      >
         <button
+          ref={toggleRef}
           type="button"
           className="ds-e911-toggle"
           aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
+          aria-label={current ? `${t('emergencyLocation')}: ${label}` : undefined}
+          onClick={() => {
+            // Open until a change settles, so a refusal is seen.
+            if (!expanded) setExpanded(true);
+            else if (!submitting) close(false);
+          }}
         >
           <span>
             <Glyph glyph={softphoneGlyphs.location} />
           </span>
-          <span className="ds-e911-label">{t('emergencyPrompt')}</span>
+          <span className="ds-e911-label">{label}</span>
           <span className="ds-e911-chevron">
             <Glyph glyph={softphoneGlyphs.chevronDown} />
           </span>
         </button>
         {expanded && (
           <div className="ds-e911-body">
-            <p className="ds-e911-hint">{t('emergencyHint')}</p>
+            {current ? (
+              <div className="ds-e911-heading">
+                <span className="ds-e911-title">{t('emergencyLocation')}</span>
+                <button
+                  type="button"
+                  className="ds-e911-close"
+                  aria-label={t('emergencyClose')}
+                  disabled={submitting}
+                  onClick={() => close(true)}
+                >
+                  <Glyph glyph={softphoneGlyphs.close} />
+                </button>
+              </div>
+            ) : null}
+            <p className="ds-e911-hint">
+              {current ? t('emergencyChangeHint') : t('emergencyHint')}
+            </p>
 
             {!addingNew &&
-              savedAddresses.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  className="ds-e911-choice"
-                  disabled={submitting}
-                  onClick={() => confirm(a.id)}
-                >
-                  <Glyph glyph={softphoneGlyphs.location} />
-                  <span className="ds-e911-choice-addr">
-                    {[
-                      a.address.address_number,
-                      a.address.street,
-                      a.address.city,
-                      a.address.state,
-                      a.address.postal_code,
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                  </span>
-                  <span className="ds-e911-choice-cta">{t('emergencyConfirm')}</span>
-                </button>
-              ))}
+              choices.map((a) => {
+                const line = emergencyAddressLine(a.address);
+                if (current && a.id === current.id) {
+                  return (
+                    <div key={a.id} className="ds-e911-choice ds-e911-choice-current">
+                      <span className="ds-e911-choice-check">
+                        <Glyph glyph={softphoneGlyphs.check} />
+                      </span>
+                      <span className="ds-e911-choice-addr">
+                        {line}
+                        <span className="ds-e911-choice-note">{t('emergencyCurrent')}</span>
+                      </span>
+                    </div>
+                  );
+                }
+                if (a.id === removingId) {
+                  return (
+                    <div key={a.id} className="ds-e911-choice ds-e911-choice-removing">
+                      <span className="ds-e911-choice-addr">
+                        {t('emergencyRemoveConfirm')}
+                        <span className="ds-e911-choice-note">{line}</span>
+                        {removeError && <span className="ds-e911-error">{removeError}</span>}
+                      </span>
+                      <button
+                        type="button"
+                        className="ds-e911-btn ds-e911-btn-danger"
+                        disabled={removePending}
+                        onClick={() => choiceState.remove(a.id)}
+                      >
+                        {t('emergencyRemove')}
+                      </button>
+                      <button
+                        type="button"
+                        className="ds-e911-btn ds-e911-btn-secondary"
+                        disabled={removePending}
+                        onClick={choiceState.cancelRemove}
+                      >
+                        {t('emergencyKeep')}
+                      </button>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={a.id} className="ds-e911-choice-row">
+                    <button
+                      type="button"
+                      className="ds-e911-choice"
+                      disabled={submitting}
+                      onClick={() => confirm(a.id)}
+                    >
+                      <Glyph glyph={softphoneGlyphs.location} />
+                      <span className="ds-e911-choice-addr">{line}</span>
+                      <span className="ds-e911-choice-cta">{t('emergencyConfirm')}</span>
+                    </button>
+                    {current && onRemove && (
+                      <button
+                        type="button"
+                        className="ds-e911-remove"
+                        aria-label={`${t('emergencyRemove')}: ${line}`}
+                        disabled={submitting}
+                        onClick={() => choiceState.askRemove(a.id)}
+                      >
+                        <Glyph glyph={softphoneGlyphs.trash} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+
+            {!addingNew && error && <p className="ds-e911-error">{error}</p>}
 
             {!addingNew && (
               <button

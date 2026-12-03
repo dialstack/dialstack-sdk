@@ -180,6 +180,7 @@ const DISCONNECTED_PHONE: PhoneE911Api = {
   setEmergencyAddress: notConnected,
   presentedEmergencyAddressId: null,
   rebindEmergencyAddress: notConnected,
+  deleteEmergencyAddress: notConnected,
 };
 
 export interface SoftphoneCoreProps {

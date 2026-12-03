@@ -92,3 +92,27 @@ export function normalizeStateCode(state: string): string {
   if (/^[a-z]{2}$/i.test(trimmed)) return trimmed.toUpperCase();
   return trimmed;
 }
+
+interface AddressParts {
+  address_number?: string;
+  street?: string;
+  unit?: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+}
+
+/**
+ * The street line with its unit ("500 Main St Apt 4"), or the city when there
+ * is no street. The unit is what tells two addresses in one building apart.
+ */
+export function emergencyStreetLine(a: AddressParts): string {
+  return [a.address_number, a.street, a.unit].filter(Boolean).join(' ') || a.city;
+}
+
+/** The whole address on one line, as the saved-address list shows it. */
+export function emergencyAddressLine(a: AddressParts): string {
+  return [a.address_number, a.street, a.unit, a.city, a.state, a.postal_code]
+    .filter(Boolean)
+    .join(' ');
+}

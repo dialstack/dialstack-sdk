@@ -125,6 +125,16 @@ export const en = {
     emergencySave: 'Confirm location',
     emergencySaving: 'Saving…',
     emergencyBack: 'Back',
+    // Changing the location once it is confirmed.
+    emergencyLocation: 'Emergency location',
+    emergencyChangeHint:
+      'Calls to 9-1-1 from this phone report the address below. If you have moved, pick another or set a new location.',
+    emergencyCurrent: 'Used for calls from here',
+    emergencyRemove: 'Remove',
+    emergencyRemoveConfirm: 'Remove this address?',
+    emergencyRemoveInUse: "This address is in use and can't be removed.",
+    emergencyKeep: 'Keep',
+    emergencyClose: 'Close',
   },
   aiAgent: {
     loading: 'Loading Managed VoiceAI agent…',

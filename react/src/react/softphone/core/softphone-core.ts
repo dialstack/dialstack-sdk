@@ -16,6 +16,7 @@ export {
   useCallActions,
   useCallDuration,
   useEmergencyBinding,
+  useEmergencyChoices,
   useLastError,
   useDialInput,
   useDialTarget,
@@ -117,7 +118,11 @@ export { softphoneGlyphs, presenceGlyphs } from './icons';
 export type { SoftphoneGlyph } from './icons';
 
 // Shared emergency-address form helpers (pure — no DOM/RN).
-export { normalizeStateCode } from './emergency-address-form';
+export {
+  normalizeStateCode,
+  emergencyStreetLine,
+  emergencyAddressLine,
+} from './emergency-address-form';
 
 // Headless WebRTC-core types the softphone UI needs. `PlatformStorage`,
 // `EmergencyAddressInput`, `Ringback`, and `SignalingSocketFactory` are also

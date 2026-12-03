@@ -76,15 +76,9 @@ function DialScreen({
 }: {
   autoFocusDestination?: boolean;
 }): React.JSX.Element {
-  const { emergency, emergencyManagedByHost, activeCall } = useSoftphone();
-  const banner = !emergencyManagedByHost && !emergency.loading && !emergency.bound && !activeCall;
-
-  return (
-    <>
-      <EmergencyBanner />
-      <DialPad autoFocusDestination={autoFocusDestination} compact={banner} />
-    </>
-  );
+  // The emergency pill sits in the dial pad's status row, which the
+  // connection chip takes while not connected, so the two never stack.
+  return <DialPad autoFocusDestination={autoFocusDestination} statusSlot={<EmergencyBanner />} />;
 }
 
 export function Softphone({ autoFocusDestination }: SoftphoneProps): React.JSX.Element {

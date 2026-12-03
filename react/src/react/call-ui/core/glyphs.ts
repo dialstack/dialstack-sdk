@@ -60,6 +60,10 @@ export const callGlyphs = {
   close: {
     path: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z',
   },
+  trash: {
+    path: 'M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+  },
+  check: { path: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z' },
   // Park: the road sign. The letter is cut out of the square by winding
   // direction, since the glyph is drawn with the default fill rule.
   park: {

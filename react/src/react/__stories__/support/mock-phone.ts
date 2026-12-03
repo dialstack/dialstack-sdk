@@ -12,7 +12,16 @@
  * Modeled on the jest doubles in `../../__tests__/Softphone.test.tsx`.
  */
 
-import { type Call, type DialStackPhone, type PhoneOptions } from '@dialstack/sdk-webrtc';
+import {
+  createPaginatedList,
+  type Call,
+  type DialStackPhone,
+  type EmergencyAddress,
+  type EmergencyAddressInput,
+  type ListResponse,
+  type PaginatedList,
+  type PhoneOptions,
+} from '@dialstack/sdk-webrtc';
 
 type Handler = (...args: unknown[]) => void;
 
@@ -120,10 +129,56 @@ export class MockCall extends Emitter {
   dispose(): void {}
 }
 
+/** The E911 state a story starts from. */
+export interface MockEmergencyState {
+  addresses: EmergencyAddress[];
+  /** The id the phone presents on connect (null: none yet). */
+  presentedId: string | null;
+}
+
+export const MOCK_EMERGENCY_ADDRESSES: EmergencyAddress[] = [
+  {
+    id: 'ea_home',
+    address: {
+      address_number: '500',
+      street: 'Terry A Francois Blvd',
+      city: 'San Francisco',
+      state: 'CA',
+      postal_code: '94158',
+      country: 'US',
+    },
+    registered_ip: '203.0.113.7',
+    created_at: '2026-01-02T00:00:00Z',
+  },
+  {
+    id: 'ea_office',
+    address: {
+      address_number: '1200',
+      street: 'Congress Ave',
+      city: 'Austin',
+      state: 'TX',
+      postal_code: '78701',
+      country: 'US',
+    },
+    registered_ip: '198.51.100.20',
+    created_at: '2026-01-01T00:00:00Z',
+  },
+];
+
+/** A user with saved addresses whose first one is confirmed on this network. */
+export const confirmedEmergency = (): MockEmergencyState => ({
+  addresses: MOCK_EMERGENCY_ADDRESSES.map((a) => ({ ...a })),
+  presentedId: MOCK_EMERGENCY_ADDRESSES[0]!.id,
+});
+
 export class MockPhone extends Emitter {
   isConnected = false;
   lastOutbound: MockCall | null = null;
   private seq = 0;
+
+  constructor(private e911: MockEmergencyState = confirmedEmergency()) {
+    super();
+  }
 
   connect(): Promise<void> {
     this.isConnected = true;
@@ -143,8 +198,13 @@ export class MockPhone extends Emitter {
   reconnectWithEmergency(_id: string): Promise<void> {
     return this.reconnect();
   }
-  rebindEmergencyAddress(_id: string): Promise<{ bound: boolean }> {
-    return Promise.resolve({ bound: true });
+  rebindEmergencyAddress(id: string): Promise<{ bound: boolean }> {
+    const bound = this.e911.addresses.some((a) => a.id === id);
+    this.e911.presentedId = id;
+    this.e911.addresses = this.e911.addresses.map((a) =>
+      a.id === id ? { ...a, registered_ip: '203.0.113.7' } : a
+    );
+    return Promise.resolve({ bound });
   }
   call(to: string): Promise<Call> {
     const c = new MockCall(`out-${++this.seq}`, 'outbound', '', null, to);
@@ -155,21 +215,42 @@ export class MockPhone extends Emitter {
     return Promise.resolve(c as unknown as Call);
   }
 
-  // E911 is disabled in the stories (the built-in prompt only fires when there's
-  // a saved address), so these are inert.
   listDirectory(): Promise<never[]> {
     return Promise.resolve([]);
   }
   subscribePresence(): void {}
-  listEmergencyAddresses(): Promise<never[]> {
-    return Promise.resolve([]);
+
+  // E911: an in-memory address book. Every address binds (the server's verdict
+  // for an address the user owns on its own network).
+  listEmergencyAddresses(): PaginatedList<ListResponse<EmergencyAddress>> {
+    return createPaginatedList(
+      Promise.resolve({
+        object: 'list' as const,
+        url: '/v1/me/emergency-addresses',
+        next_page_url: null,
+        previous_page_url: null,
+        data: [...this.e911.addresses],
+      }),
+      () => Promise.reject(new Error('the mock serves a single page'))
+    );
   }
-  setEmergencyAddress(): Promise<never> {
-    return Promise.reject(new Error('not used in stories'));
+  setEmergencyAddress(input: EmergencyAddressInput): Promise<EmergencyAddress> {
+    const created: EmergencyAddress = {
+      id: `ea_mock_${++this.seq}`,
+      address: { ...input, country: input.country ?? 'US' },
+      registered_ip: null,
+      created_at: new Date(0).toISOString(),
+    };
+    this.e911.addresses = [created, ...this.e911.addresses];
+    return Promise.resolve(created);
   }
   selectEmergencyAddress(): void {}
   get presentedEmergencyAddressId(): string | null {
-    return null;
+    return this.e911.presentedId;
+  }
+  deleteEmergencyAddress(id: string): Promise<void> {
+    this.e911.addresses = this.e911.addresses.filter((a) => a.id !== id);
+    return Promise.resolve();
   }
   clearEmergencyAddressRegisteredIp(): Promise<void> {
     return Promise.resolve();
@@ -191,9 +272,11 @@ export class MockPhone extends Emitter {
 export class MockPhoneController {
   current: MockPhone | null = null;
 
+  constructor(private emergency: () => MockEmergencyState = confirmedEmergency) {}
+
   /** A factory to hand to `__setPhoneFactory`; records the constructed phone. */
   factory = (_opts: PhoneOptions): DialStackPhone => {
-    const phone = new MockPhone();
+    const phone = new MockPhone(this.emergency());
     this.current = phone;
     return phone as unknown as DialStackPhone;
   };

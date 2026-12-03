@@ -4,13 +4,17 @@ import { Softphone } from '../softphone/ui/Softphone';
 import { SoftphoneProvider } from '../softphone/provider/SoftphoneProvider';
 import type { AppearanceOptions } from '@dialstack/sdk-js';
 import type { SoftphoneLayoutVariant } from '../softphone/core/view-model';
+import type { MockEmergencyState } from './support/mock-phone';
+import { withMockPhone } from './support/with-mock-phone';
 
 // <Softphone> is a pure consumer of <SoftphoneProvider> (which owns the
-// connection + token). The provider opens a WebSocket for a live phone, so these
-// stories render with autoConnect={false}: the dial screen is fully rendered (the
-// Call button stays disabled until a real connection). The incoming / in-call
-// screens require a live call and are covered by the interaction tests in
-// ../__tests__/Softphone.test.tsx (which mock the phone).
+// connection + token). These stories connect it to an in-memory phone, so the
+// idle dial screen shows what a signed-in user sees, emergency location pill
+// included. The incoming / in-call screens are driven in
+// Softphone-e2e.stories.tsx and ../__tests__/Softphone.test.tsx.
+
+// A first-time user with no saved address: the pill prompts.
+const noEmergencyAddress = (): MockEmergencyState => ({ addresses: [], presentedId: null });
 
 // Story args drive the PROVIDER (the single token/appearance entry point); the
 // <Softphone> itself takes no connection props.
@@ -27,10 +31,10 @@ const meta: Meta<StoryArgs> = {
   // components; the softphone's own default is 'auto'.
   args: { layoutVariant: 'auto' },
   argTypes: { layoutVariant: { control: 'select', options: ['auto', 'full', 'compact'] } },
+  decorators: [withMockPhone()],
   render: ({ appearance, theme, layoutVariant }) => (
     <SoftphoneProvider
       token="preview-token"
-      autoConnect={false}
       // A story's own appearance.theme wins; otherwise follow the preview's theme
       // arg, like the sdk-js components do.
       appearance={theme ? { ...appearance, theme: appearance?.theme ?? theme } : appearance}
@@ -44,8 +48,13 @@ const meta: Meta<StoryArgs> = {
 export default meta;
 type Story = StoryObj<StoryArgs>;
 
-/** Idle dial pad, light theme. */
+/** Idle dial pad, light theme, with the confirmed emergency location. */
 export const Dial: Story = {};
+
+/** Idle dial pad before the user has set an emergency location. */
+export const EmergencyUnconfirmed: Story = {
+  decorators: [withMockPhone(noEmergencyAddress)],
+};
 
 /** Idle dial pad, dark theme. */
 export const DarkTheme: Story = {

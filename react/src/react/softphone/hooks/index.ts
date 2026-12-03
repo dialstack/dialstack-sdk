@@ -25,7 +25,9 @@ export type { UseCallOverlays } from './useCallOverlays';
 
 export { useCallDuration } from './useCallDuration';
 
-export { useEmergencyBinding } from './useEmergencyBinding';
+export { useEmergencyBinding, EmergencyAddressInUseError } from './useEmergencyBinding';
+export { useEmergencyChoices } from './useEmergencyChoices';
+export type { UseEmergencyChoices, UseEmergencyChoicesOptions } from './useEmergencyChoices';
 export type {
   UseEmergencyBinding,
   UseEmergencyBindingOptions,

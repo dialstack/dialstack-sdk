@@ -560,50 +560,103 @@ ${presenceBadgeRules(scope)}
       padding: 0; background: none; max-width: none; margin: 0;
       flex: 0 0 auto; height: auto; min-height: 0;
     }
+    /* In the drop-in the pill takes no height: its root is a zero-height first
+       row of the dial screen, so the pill sits exactly over the dial pad's
+       connection-chip slot, which is empty whenever the pill shows. */
+    .${scope}.ds-dial-screen > .ds-e911-root { height: 0; position: relative; z-index: 3; }
+    .${scope}.ds-dial-screen > .ds-e911-root > .ds-e911 {
+      position: absolute; top: 0; left: 0; right: 0;
+    }
     .${scope} .ds-e911 {
-      border: 1px solid var(--dsd-border); border-radius: ${d.radius}px;
-      overflow: hidden; background: var(--dsd-surface);
+      position: relative; display: flex; flex-direction: column; align-items: center;
     }
-    .${scope} .ds-e911-open {
-      position: relative; overflow: visible; z-index: 3;
-    }
-    .${scope} .ds-e911-open > .ds-e911-toggle {
-      border-radius: ${d.radius}px ${d.radius}px 0 0;
-    }
+    .${scope} .ds-e911-open { z-index: 3; }
     .${scope} .ds-e911-open > .ds-e911-body {
-      position: absolute; top: 100%; left: 0; right: 0; z-index: 3;
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 3;
       background: color-mix(in srgb, var(--dsd-text) 6%, var(--dsd-bg));
-      border: 1px solid var(--dsd-border); border-top: none;
-      border-radius: 0 0 ${d.radius}px ${d.radius}px;
+      border: 1px solid var(--dsd-border);
+      border-radius: ${d.radius}px;
       box-shadow: 0 6px 16px rgb(0 0 0 / 0.28), 0 1px 3px rgb(0 0 0 / 0.22);
     }
     .${scope} .ds-e911-toggle {
-      display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
-      padding: 10px 12px; border: none; cursor: pointer;
-      background: color-mix(in srgb, var(--dsd-warning) 18%, transparent);
+      display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+      padding: 3px 10px 3px 8px; border-radius: 999px; cursor: pointer;
+      border: 1px solid color-mix(in srgb, var(--dsd-warning) 45%, var(--dsd-border));
+      background: color-mix(in srgb, var(--dsd-warning) 18%, var(--dsd-bg));
       color: color-mix(in srgb, var(--dsd-warning) 60%, var(--dsd-text));
-      font-family: inherit; font-size: 13px;
-      font-weight: 600; text-align: center;
+      font-family: inherit; font-size: 12px; line-height: 16px;
+      font-weight: 600;
     }
-    .${scope} .ds-e911-toggle svg { width: 16px; height: 16px; flex: none; }
-    .${scope} .ds-e911-label { flex: 0 1 auto; text-align: center; }
+    .${scope} .ds-e911-confirmed > .ds-e911-toggle {
+      border-color: var(--dsd-border); background: var(--dsd-bg);
+      color: var(--dsd-text-secondary); font-weight: 500;
+    }
+    .${scope} .ds-e911-confirmed > .ds-e911-toggle:hover { color: var(--dsd-text); }
+    .${scope} .ds-e911-confirmed.ds-e911-open > .ds-e911-toggle {
+      border-color: var(--dsd-accent); color: var(--dsd-text);
+    }
+    .${scope} .ds-e911-toggle > span { display: flex; }
+    .${scope} .ds-e911-toggle svg { width: 13px; height: 13px; flex: none; }
+    .${scope} .ds-e911-label {
+      flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .${scope} .ds-e911-chevron { transition: transform 0.15s ease; }
     .${scope} .ds-e911-open .ds-e911-chevron { transform: rotate(180deg); }
     .${scope} .ds-e911-body {
-      display: flex; flex-direction: column; gap: 8px;
-      padding: 12px; border-top: 1px solid var(--dsd-border);
+      display: flex; flex-direction: column; gap: 8px; padding: 12px;
+      text-align: left;
     }
+    .${scope} .ds-e911-heading { display: flex; align-items: center; gap: 8px; }
+    .${scope} .ds-e911-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
+    .${scope} .ds-e911-close {
+      flex: none; width: 28px; height: 28px; padding: 7px;
+      border: none; border-radius: 50%; cursor: pointer;
+      background: var(--dsd-surface); color: var(--dsd-text);
+    }
+    .${scope} .ds-e911-close:hover { background: var(--dsd-surface-active); }
+    .${scope} .ds-e911-close svg { width: 100%; height: 100%; display: block; }
+    .${scope} .ds-e911-choice-row { display: flex; align-items: center; gap: 6px; }
+    .${scope} .ds-e911-choice-row > .ds-e911-choice { flex: 1; min-width: 0; }
+    .${scope} .ds-e911-choice-note {
+      display: block; font-size: 11px; color: var(--dsd-text-secondary); margin-top: 1px;
+    }
+    .${scope} .ds-e911-choice-current {
+      cursor: default; border-color: var(--dsd-accent);
+      background: color-mix(in srgb, var(--dsd-accent) 10%, var(--dsd-bg));
+    }
+    .${scope} .ds-e911-choice-current:hover { border-color: var(--dsd-accent); }
+    .${scope} .ds-e911-choice-check { display: flex; color: var(--dsd-accent); }
+    .${scope} .ds-e911-choice .ds-e911-choice-check svg { color: var(--dsd-accent); }
+    .${scope} .ds-e911-choice-removing {
+      cursor: default; flex-wrap: nowrap;
+      border-color: var(--dsd-danger);
+      background: color-mix(in srgb, var(--dsd-danger) 8%, var(--dsd-bg));
+    }
+    .${scope} .ds-e911-choice-removing:hover { border-color: var(--dsd-danger); }
+    .${scope} .ds-e911-choice-removing .ds-e911-btn { flex: none; padding: 6px 10px; font-size: 12px; }
+    .${scope} .ds-e911-choice-removing .ds-e911-choice-addr { flex-basis: 0; }
+    .${scope} .ds-e911-choice-removing .ds-e911-error { display: block; margin-top: 2px; }
+    .${scope} .ds-e911-btn-danger { background: var(--dsd-danger); color: var(--dsd-on-accent); }
+    .${scope} .ds-e911-remove {
+      flex: none; width: 32px; height: 32px; padding: 8px;
+      border: none; border-radius: 50%; cursor: pointer;
+      background: transparent; color: var(--dsd-text-secondary);
+    }
+    .${scope} .ds-e911-remove:hover { background: var(--dsd-surface); color: var(--dsd-danger); }
+    .${scope} .ds-e911-remove:disabled { opacity: 0.5; cursor: not-allowed; }
+    .${scope} .ds-e911-remove svg { width: 100%; height: 100%; display: block; }
     .${scope} .ds-e911-hint { font-size: 12px; color: var(--dsd-text-secondary); margin: 0; }
     .${scope} .ds-e911-choice {
-      display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; text-align: left;
       padding: 10px 12px; border: 1px solid var(--dsd-border); border-radius: 8px;
       background: var(--dsd-bg); color: var(--dsd-text); cursor: pointer;
       font-family: inherit; font-size: 13px;
     }
     .${scope} .ds-e911-choice:hover { border-color: var(--dsd-accent); }
     .${scope} .ds-e911-choice svg { width: 14px; height: 14px; flex: none; color: var(--dsd-success); }
-    .${scope} .ds-e911-choice-addr { flex: 1; min-width: 0; }
-    .${scope} .ds-e911-choice-cta { font-size: 12px; font-weight: 600; color: var(--dsd-accent); }
+    /* Below ~9em the address would wrap a word a line; the action drops under it instead. */
+    .${scope} .ds-e911-choice-addr { flex: 1 1 9em; min-width: 0; }
+    .${scope} .ds-e911-choice-cta { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--dsd-accent); }
     .${scope} .ds-e911-row { display: flex; gap: 8px; }
     .${scope} .ds-e911-field { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
     .${scope} .ds-e911-field-sm { flex: none; width: 88px; }
@@ -662,11 +715,12 @@ ${presenceBadgeRules(scope)}
     .ds-host-small .ds-held-call .ds-peer-name { font-size: 15px; }
     .ds-host-small .ds-held-calls { gap: 4px; }
     .ds-host-small .ds-chip { font-size: 10px; padding: 2px 8px; }
-    .ds-host-small .ds-e911-toggle { padding: 6px 8px; font-size: 11px; gap: 6px; }
-    /* One line in a small host: the keypad needs the height more. */
-    .ds-host-small .ds-e911-label {
-      min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
+    .ds-host-small .ds-e911-toggle { padding: 1px 8px 1px 6px; font-size: 10px; line-height: 14px; gap: 4px; }
+    .ds-host-small .ds-e911-toggle svg { width: 11px; height: 11px; }
+    .ds-host-small .ds-e911-body { padding: 8px; gap: 6px; }
+    .ds-host-small .ds-e911-title { font-size: 13px; }
+    .ds-host-small .ds-e911-close { width: 24px; height: 24px; padding: 6px; }
+    .ds-host-small .ds-e911-remove { width: 28px; height: 28px; padding: 7px; }
     .ds-host-small .ds-transfer-input { padding: 6px 10px; font-size: 14px; }
     .ds-host-small .ds-directory-search-input { padding-left: 30px; padding-right: 30px; }
     .ds-host-small .ds-directory-search-icon { left: 9px; width: 15px; height: 15px; }
