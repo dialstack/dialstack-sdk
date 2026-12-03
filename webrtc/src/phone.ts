@@ -1,7 +1,12 @@
 import { createPaginatedList, type PaginatedList } from './pagination.js';
 import { Call, CaptureDeferred, type CallInit } from './call.js';
 import { ConnectHandshake } from './connect-handshake.js';
-import { devicePhoneError, NotImplementedError, PhoneError } from './errors.js';
+import {
+  devicePhoneError,
+  NotImplementedError,
+  PhoneError,
+  type PhoneErrorCode,
+} from './errors.js';
 import { logError, logWarn } from './logger.js';
 import {
   enumerateDevices,
@@ -9,6 +14,7 @@ import {
   onDeviceChange,
   storage as defaultStorage,
   supportsPranswer,
+  watchStorage,
   type PlatformStorage,
   type RTCIceServer,
   type RTCSessionDescriptionInit,
@@ -20,6 +26,7 @@ import {
   DIRECTORY_TYPES,
   type AudioDevice,
   type AudioDeviceList,
+  type DoNotDisturbState,
   type DirectoryEntry,
   type DirectoryEntryType,
   type DirectoryEntryWire,
@@ -33,6 +40,7 @@ import {
   type PresenceEntry,
   type PresenceUpdate,
   type ServerMessage,
+  type SetDoNotDisturbParams,
   type SettablePresenceStatus,
 } from './types.js';
 
@@ -138,6 +146,11 @@ function timeoutSignal(ms: number): AbortSignal {
 // `network.changed` prompt.
 const EMERGENCY_ADDRESS_STORAGE_KEY_PREFIX = 'dialstack.webrtc.emergency_address_id.';
 
+// This device's Do Not Disturb, namespaced per user like the E911 id: '1' on,
+// '0' off. A device DND that reset on reload would fail in the bad direction,
+// ringing through the meeting it was turned on for.
+const DEVICE_DND_STORAGE_KEY_PREFIX = 'dialstack.webrtc.device_dnd.';
+
 type PhoneEventMap = {
   connected: () => void;
   // error is set when the disconnect was a fatal, non-reconnecting close — e.g.
@@ -150,6 +163,7 @@ type PhoneEventMap = {
   incoming: (call: Call) => void;
   presenceList: (entries: PresenceEntry[]) => void;
   presenceUpdate: (update: PresenceUpdate) => void;
+  doNotDisturbChange: (state: DoNotDisturbState) => void;
   'network.changed': () => void;
   audioDevicesChanged: (devices: AudioDeviceList) => void;
   error: (err: PhoneError) => void;
@@ -235,9 +249,9 @@ export class DialStackPhone {
       settle: () => void;
     }
   >();
-  // User id (token `sub` claim) used to namespace localStorage persistence.
-  // null when the token can't be decoded — persistence is then disabled and
-  // the app must supply PhoneOptions.emergencyAddressId itself.
+  // User id (token `sub` claim): namespaces localStorage persistence. null when
+  // the token can't be decoded — persistence is then disabled (the app must
+  // supply PhoneOptions.emergencyAddressId itself).
   private storageUserId: string | null;
   // Persistence for the E911 address id. Defaults to the platform seam's store
   // (localStorage on web; a non-persisting in-memory store on native — the SDK
@@ -247,6 +261,15 @@ export class DialStackPhone {
   private audioInputDeviceId_: string | null;
   private audioOutputDeviceId_: string | null;
   private deviceChangeUnsubscribe: (() => void) | null = null;
+  // The user's DND as last learned from the server's do_not_disturb frame or a
+  // write's reply; null until then.
+  private userDoNotDisturb: boolean | null = null;
+  // Bumped by anything newer than a write in flight: a do_not_disturb frame, or
+  // a token for another user. A write's reply applies only if it is unchanged.
+  private userDoNotDisturbVersion = 0;
+  private deviceDoNotDisturb: boolean;
+  private readonly deviceDoNotDisturbDefault: boolean;
+  private storageUnwatch: (() => void) | null = null;
 
   constructor(options: PhoneOptions) {
     this.token = options.token;
@@ -271,6 +294,18 @@ export class DialStackPhone {
     this.deferInboundCapture = options.deferInboundCapture ?? false;
     this.audioInputDeviceId_ = options.audioInputDeviceId ?? null;
     this.audioOutputDeviceId_ = options.audioOutputDeviceId ?? null;
+    this.deviceDoNotDisturbDefault = options.deviceDoNotDisturb ?? false;
+    this.deviceDoNotDisturb = this.loadDeviceDoNotDisturb() ?? this.deviceDoNotDisturbDefault;
+  }
+
+  /**
+   * Both Do Not Disturb settings: `user`, the user's own (`null` until the
+   * phone has learned it), and `device`, this softphone's. Listen for
+   * `doNotDisturbChange` to hear when either changes, wherever the user's was
+   * changed from.
+   */
+  get doNotDisturb(): DoNotDisturbState {
+    return { user: this.userDoNotDisturb, device: this.deviceDoNotDisturb };
   }
 
   /** The microphone `deviceId` new calls capture, or null for the OS default. */
@@ -715,6 +750,8 @@ export class DialStackPhone {
     this.clearTokenRefreshTimer();
     this.clearSuspendTimer();
     this.failPendingRebinds();
+    this.storageUnwatch?.();
+    this.storageUnwatch = null;
     // Settle an in-flight outbound (awaiting call.trying) that isn't in
     // activeCalls yet — otherwise its promise hangs forever and its timeout
     // timer + Call leak until it fires. reject() clears the timer, disposes the
@@ -1131,8 +1168,108 @@ export class DialStackPhone {
     this.transport.send({ type: 'presence.subscribe', req_id: this.nextReqId(), users: userIds });
   }
 
+  /**
+   * @deprecated Use {@link setDoNotDisturb}. Never implemented: always throws.
+   * Removed in the next major version.
+   */
+  // NEXT MAJOR: delete, with SettablePresenceStatus.
   setPresence(_status: SettablePresenceStatus, _statusText?: string): Promise<void> {
     throw new NotImplementedError('DialStackPhone.setPresence');
+  }
+
+  /**
+   * Turn Do Not Disturb on or off. `scope` is required and says which one:
+   *
+   * - `'user'`: the user's own setting. While it is on, none of their devices
+   *   ring (this softphone, their desk phones, other softphones, follow-me
+   *   numbers) and calls go straight to their fallback, such as voicemail.
+   *   Anyone watching their presence sees it, and it stays on until it is
+   *   turned off from any device. Resolves once it is saved.
+   * - `'device'`: this softphone only. While it is on, this phone turns every
+   *   incoming call away as busy, so the caller moves on to the user's other
+   *   devices, and it never emits `incoming`. It isn't reported in presence. It is
+   *   saved per user in `storage`, and every phone of that user in this
+   *   browser follows it. A call DialStack marks as allowed through still
+   *   rings: today, any call in the 2 hours after the user dialed 911, so an
+   *   emergency service can call back.
+   *
+   * Either way, `doNotDisturb` holds the new value and `doNotDisturbChange`
+   * fires if it changed.
+   *
+   * Rejects with a `PhoneError`: `invalid_message` for anything other than
+   * `{ enabled: boolean, scope: 'user' | 'device' }` (nothing is changed or
+   * sent), `auth_failed` for `'user'` when the token names no user or is no
+   * longer accepted (refresh it and try again).
+   */
+  async setDoNotDisturb(params: SetDoNotDisturbParams): Promise<void> {
+    const { enabled, scope } = validDoNotDisturbParams(params);
+    if (scope === 'device') {
+      this.storeDeviceDoNotDisturb(enabled);
+      this.applyDeviceDoNotDisturb(enabled);
+      return;
+    }
+    // Not storageUserId: that deliberately outlives a token it can't decode,
+    // and writing someone else's user with this token can only fail.
+    const userId = userIdFromToken(this.token);
+    if (userId === null) {
+      throw new PhoneError({
+        code: 'auth_failed',
+        message: "setDoNotDisturb with scope 'user' needs a user session token that names its user",
+      });
+    }
+    const version = this.userDoNotDisturbVersion;
+    const saved = await this.apiRequest<{ do_not_disturb?: boolean }>(
+      'POST',
+      `/v1/users/${encodeURIComponent(userId)}`,
+      { do_not_disturb: enabled },
+      {
+        400: 'invalid_message',
+        // 401: the token expired or was revoked. 404: its user is gone.
+        401: 'auth_failed',
+        404: 'auth_failed',
+      }
+    );
+    // The server said something newer while this was in flight, or the token
+    // moved to another user: the reply would undo it.
+    if (this.userDoNotDisturbVersion !== version) return;
+    this.applyUserDoNotDisturb(saved?.do_not_disturb ?? enabled);
+  }
+
+  private applyUserDoNotDisturb(on: boolean): void {
+    if (this.userDoNotDisturb === on) return;
+    this.userDoNotDisturb = on;
+    this.emit('doNotDisturbChange', this.doNotDisturb);
+  }
+
+  private applyDeviceDoNotDisturb(on: boolean): void {
+    if (this.deviceDoNotDisturb === on) return;
+    this.deviceDoNotDisturb = on;
+    this.emit('doNotDisturbChange', this.doNotDisturb);
+  }
+
+  // Null when nothing is stored for this user, or there is no user to store
+  // under: callers then keep what they hold, since storage that can't keep
+  // anything (blocked, absent) must not turn a DND set in memory back off.
+  private loadDeviceDoNotDisturb(): boolean | null {
+    const stored = loadStoredId(this.storage, this.storageUserId, DEVICE_DND_STORAGE_KEY_PREFIX);
+    return stored === null ? null : stored === '1';
+  }
+
+  private storeDeviceDoNotDisturb(on: boolean): void {
+    persistId(this.storage, this.storageUserId, DEVICE_DND_STORAGE_KEY_PREFIX, on ? '1' : '0');
+  }
+
+  // Another tab of this user changed device DND: follow it, or this phone
+  // keeps ringing through a DND turned on elsewhere.
+  private watchDeviceDoNotDisturb(): void {
+    if (this.storageUnwatch) return;
+    this.storageUnwatch = watchStorage((key) => {
+      if (this.storageUserId === null) return;
+      // A null key is the whole store cleared.
+      if (key !== null && key !== DEVICE_DND_STORAGE_KEY_PREFIX + this.storageUserId) return;
+      const stored = this.loadDeviceDoNotDisturb();
+      if (stored !== null) this.applyDeviceDoNotDisturb(stored);
+    });
   }
 
   /**
@@ -1314,7 +1451,17 @@ export class DialStackPhone {
     // Only overwrite the namespace on a usable user id: a refresh token could be
     // undecodable here, and nulling a valid storageUserId would silently disable
     // emergency-address persistence for the rest of the session.
-    if (userId !== null) this.storageUserId = userId;
+    if (userId !== null && userId !== this.storageUserId) {
+      this.storageUserId = userId;
+      // Both DND values belonged to the previous user.
+      const before = this.doNotDisturb;
+      this.userDoNotDisturbVersion++;
+      this.userDoNotDisturb = null;
+      this.deviceDoNotDisturb = this.loadDeviceDoNotDisturb() ?? this.deviceDoNotDisturbDefault;
+      if (before.user !== this.userDoNotDisturb || before.device !== this.deviceDoNotDisturb) {
+        this.emit('doNotDisturbChange', this.doNotDisturb);
+      }
+    }
     this.scheduleTokenRefresh(exp);
   }
 
@@ -1404,7 +1551,12 @@ export class DialStackPhone {
   // apiRequest is the shared REST helper for the /v1/me/emergency-addresses
   // surface (Bearer auth, JSON). A 422 (carrier MSAG validation failure)
   // surfaces as invalid_message carrying the server detail; 204 returns void.
-  private async apiRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async apiRequest<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    errorCodes?: Partial<Record<number, PhoneErrorCode>>
+  ): Promise<T> {
     let resp: Response;
     try {
       resp = await fetch(`${this.apiBaseUrl}${path}`, {
@@ -1420,6 +1572,14 @@ export class DialStackPhone {
       throw new PhoneError({
         code: 'internal_error',
         message: `request failed: ${(e as Error).message}`,
+      });
+    }
+    const mapped = errorCodes?.[resp.status];
+    if (mapped) {
+      const detail = await resp.text().catch(() => '');
+      throw new PhoneError({
+        code: mapped,
+        message: `request failed: status ${resp.status}${detail ? `: ${detail}` : ''}`,
       });
     }
     if (resp.status === 422) {
@@ -1512,6 +1672,11 @@ export class DialStackPhone {
         if (isOurHandshake && this.handshake.hasWaiter) {
           this.handshake.resolve();
         }
+        // Another tab may have changed it while this phone's storage watch was
+        // off (it is only on while connected).
+        const storedDeviceDnd = this.loadDeviceDoNotDisturb();
+        if (storedDeviceDnd !== null) this.applyDeviceDoNotDisturb(storedDeviceDnd);
+        this.watchDeviceDoNotDisturb();
         if (this.hasConnectedOnce) this.emit('reconnected');
         else this.emit('connected');
         this.hasConnectedOnce = true;
@@ -1704,12 +1869,31 @@ export class DialStackPhone {
         });
         return;
       }
+      case 'do_not_disturb': {
+        this.userDoNotDisturbVersion++;
+        this.applyUserDoNotDisturb(msg.enabled);
+        return;
+      }
       default:
         return;
     }
   }
 
   private handleIncoming(msg: Extract<ServerMessage, { type: 'call.incoming' }>): void {
+    // The server marks a call it wants rung through device DND (today, the 2
+    // hours after the user dialed 911); it, not this phone, knows that.
+    if (this.deviceDoNotDisturb && !msg.do_not_disturb_bypass) {
+      // Busy (486), not decline (603): a 6xx tells the caller to try no other
+      // location, which would cut a ring group or follow-me short. No Call is
+      // built, so nothing tracks, captures or announces it.
+      this.transport?.send({
+        type: 'call.reject',
+        req_id: this.nextReqId(),
+        call_id: msg.call_id,
+        reason: 'busy',
+      });
+      return;
+    }
     const call = new Call({
       id: msg.call_id,
       direction: 'inbound',
@@ -1877,6 +2061,29 @@ function decodeTokenClaims(token: string): { userId: string | null; exp: number 
     userId: typeof sub === 'string' && sub.startsWith('user_') ? sub : null,
     exp: typeof exp === 'number' && Number.isFinite(exp) ? exp : null,
   };
+}
+
+// validDoNotDisturbParams checks a setDoNotDisturb argument at runtime, since
+// plain-JS callers get no type error: an unknown key is a typo or an option
+// this version lacks, and a missing scope would silently pick one.
+function validDoNotDisturbParams(params: unknown): SetDoNotDisturbParams {
+  if (typeof params === 'object' && params !== null) {
+    const p = params as Record<string, unknown>;
+    const keys = Object.keys(p).sort();
+    if (
+      keys.length === 2 &&
+      keys[0] === 'enabled' &&
+      keys[1] === 'scope' &&
+      typeof p.enabled === 'boolean' &&
+      (p.scope === 'user' || p.scope === 'device')
+    ) {
+      return { enabled: p.enabled, scope: p.scope };
+    }
+  }
+  throw new PhoneError({
+    code: 'invalid_message',
+    message: "setDoNotDisturb accepts only { enabled: boolean, scope: 'user' | 'device' }",
+  });
 }
 
 function userIdFromToken(token: string): string | null {

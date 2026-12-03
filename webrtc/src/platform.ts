@@ -208,3 +208,19 @@ export const storage: PlatformStorage = {
     }
   },
 };
+
+/**
+ * Calls `onChange` when another tab of this origin writes `localStorage`, so
+ * state saved there can follow it live. A no-op where there is no `window`
+ * (Node, React Native): returns an unsubscribe either way.
+ */
+export function watchStorage(onChange: (key: string | null) => void): () => void {
+  const target = globalThis as {
+    addEventListener?: (type: string, fn: (e: { key: string | null }) => void) => void;
+    removeEventListener?: (type: string, fn: (e: { key: string | null }) => void) => void;
+  };
+  if (typeof target.addEventListener !== 'function') return () => {};
+  const listener = (e: { key: string | null }) => onChange(e.key);
+  target.addEventListener('storage', listener);
+  return () => target.removeEventListener?.('storage', listener);
+}

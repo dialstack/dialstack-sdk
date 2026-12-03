@@ -13,8 +13,62 @@ export type RejectReason = 'busy' | 'decline';
 // NEXT MAJOR: narrow to 'local' (or drop HeldBy and the `held` event's
 // argument). 'remote' is kept only so code that compares against it compiles.
 export type HeldBy = 'local' | 'remote';
+/**
+ * A watched user's presence status. Only `available`, `on_call` and `offline`
+ * are ever reported. Do Not Disturb is reported separately, as `doNotDisturb`
+ * on {@link PresenceEntry} and {@link PresenceUpdate}, never as `'dnd'`.
+ */
+// NEXT MAJOR: drop 'dnd' (never reported; DND is the doNotDisturb flag) and
+// 'away' (never reported). They are kept only so code that compares against
+// them compiles.
 export type PresenceStatus = 'available' | 'on_call' | 'dnd' | 'away' | 'offline';
+/**
+ * @deprecated Use {@link DialStackPhone.setDoNotDisturb} instead. Removed in
+ * the next major version.
+ */
+// NEXT MAJOR: delete, with setPresence.
 export type SettablePresenceStatus = 'available' | 'dnd' | 'away';
+
+/**
+ * Which Do Not Disturb a call to {@link DialStackPhone.setDoNotDisturb}
+ * changes:
+ *
+ * - `'user'`: the user's own setting. While it is on, none of their devices
+ *   ring (this softphone, their desk phones, other softphones, follow-me
+ *   numbers), calls go straight to their fallback, such as voicemail, and
+ *   anyone watching their presence sees it. It stays on until it is turned
+ *   off, from any device. Any call in the 2 hours after the user dialed 911
+ *   still rings through, so an emergency service can call back.
+ * - `'device'`: this softphone only. While it is on, this phone turns every
+ *   incoming call away as busy and never rings, while the user's other devices
+ *   ring as usual. It isn't reported in presence. A call DialStack marks as
+ *   allowed through still rings: today, any call in the 2 hours after the user
+ *   dialed 911, so an emergency service can call back.
+ */
+export type DoNotDisturbScope = 'user' | 'device';
+
+/** What {@link DialStackPhone.setDoNotDisturb} changes. */
+export interface SetDoNotDisturbParams {
+  /** `true` to stop ringing, `false` to ring again. */
+  enabled: boolean;
+  /**
+   * Required, with no default: the two scopes fail in opposite directions, so
+   * the choice has to be made where the call is written.
+   */
+  scope: DoNotDisturbScope;
+}
+
+/** Both Do Not Disturb settings, as {@link DialStackPhone.doNotDisturb} reports them. */
+export interface DoNotDisturbState {
+  /**
+   * The user's own Do Not Disturb, wherever it was set. `null` until the
+   * phone has learned it: once connected, or after
+   * {@link DialStackPhone.setDoNotDisturb} with `scope: 'user'`.
+   */
+  user: boolean | null;
+  /** This softphone's own Do Not Disturb. */
+  device: boolean;
+}
 
 export interface PhoneOptions {
   token: string;
@@ -109,6 +163,13 @@ export interface PhoneOptions {
    * plays through a media element the host owns, and only its owner can route it.
    */
   audioOutputDeviceId?: string;
+  /**
+   * This device's Do Not Disturb when the phone has none saved for the user.
+   * The phone saves the value in `storage`; on React Native, where the default
+   * storage keeps nothing across launches, pass the value you saved from
+   * `doNotDisturbChange` to restore it.
+   */
+  deviceDoNotDisturb?: boolean;
 }
 
 /** One selectable audio device, as reported by the host. */
@@ -198,6 +259,10 @@ export interface PresenceEntry {
    * signals, reduced to one value by the precedence on_call > available >
    * offline, so a user on a call reports `on_call` even with no registered
    * device. DND is never reported as a `status` value.
+   *
+   * This is the user's own Do Not Disturb. A softphone's device Do Not
+   * Disturb is never reported here: read it from
+   * {@link DialStackPhone.doNotDisturb} on that phone.
    */
   doNotDisturb: boolean;
   statusText: string | null;
@@ -217,6 +282,10 @@ export interface PresenceUpdate {
    * signals, reduced to one value by the precedence on_call > available >
    * offline, so a user on a call reports `on_call` even with no registered
    * device. DND is never reported as a `status` value.
+   *
+   * This is the user's own Do Not Disturb. A softphone's device Do Not
+   * Disturb is never reported here: read it from
+   * {@link DialStackPhone.doNotDisturb} on that phone.
    */
   doNotDisturb: boolean;
   statusText: string | null;
@@ -389,6 +458,9 @@ export type ServerMessage =
   // Reply to a client `ping`; echoes its req_id. Proof the socket is alive.
   | { type: 'pong'; req_id?: string | null }
   | { type: 'network.changed' }
+  // The signed-in user's own Do Not Disturb: after authenticated, on each
+  // change, and on a resume.
+  | { type: 'do_not_disturb'; enabled: boolean }
   // Reply to `emergency.rebind`. A `network.changed` precedes it when bound is false.
   | { type: 'emergency.rebound'; req_id?: string | null; bound: boolean }
   | {
@@ -408,7 +480,15 @@ export type ServerMessage =
     }
   | { type: 'call.trying'; call_id: string; req_id?: string | null }
   | { type: 'call.ringing'; call_id: string }
-  | { type: 'call.incoming'; call_id: string; from: string; from_name: string | null; to: string }
+  | {
+      type: 'call.incoming';
+      call_id: string;
+      from: string;
+      from_name: string | null;
+      to: string;
+      // Present when the call may ring through device Do Not Disturb.
+      do_not_disturb_bypass?: { reason: 'emergency_callback_window' | (string & {}) };
+    }
   | { type: 'call.answered'; call_id: string; answered_at?: string }
   | { type: 'call.ended'; call_id: string; reason: CallEndReason; duration_seconds: number | null }
   | {
