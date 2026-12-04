@@ -80,11 +80,15 @@ const GATE_CSS = `
   font-size: 14px;
 }
 .ssa-pricing-item + .ssa-pricing-item { border-top: 1px solid var(--ds-color-border, rgba(0,0,0,0.12)); }
-.ssa-pricing-item { flex-wrap: wrap; row-gap: 0; }
 .ssa-pricing-label { min-width: 0; }
-.ssa-pricing-fee { flex-basis: 100%; display: flex; justify-content: space-between; gap: 16px; margin: 2px 0 0; }
-.ssa-pricing-fee-label { min-width: 0; padding-left: 12px; border-left: 2px solid var(--ds-color-border, rgba(0,0,0,0.12)); }
-.ssa-pricing-value { margin: 0; flex: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ssa-pricing-value { margin: 0; flex: none; text-align: right; }
+.ssa-pricing-amount { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ssa-pricing-breakdown {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ds-color-text-secondary, rgba(0,0,0,0.6));
+}
 .ssa-pricing-notice { margin: 12px 0 0; }
 .ssa-agreement {
   height: 420px;
@@ -221,10 +225,7 @@ const PricingSummary: React.FC<{
   // Amounts follow the viewer's own convention unless the host sets a locale.
   const numberLocale = formatting?.dateLocale ?? defaultMoneyLocale();
   const currency = pricing.currency ?? 'USD';
-  // The section headings carry the unit, so the figures stay bare. Canadian
-  // pricing rules: the fee a rate carries sits with it, at the same size and
-  // weight, never folded into the price.
-  const fees = canadian ? pricing.recovery_fees : undefined;
+  // The section headings carry the unit, so the figures stay bare.
   const money = (cents: number) => formatMoney(cents, numberLocale, currency);
   // NEXT MAJOR: drop both suffixes and use the bare figures. They are empty by
   // default; a host that set one in its locale still sees it appended.
@@ -232,20 +233,40 @@ const PricingSummary: React.FC<{
     const value = formatRate(cents, numberLocale, currency);
     return value ? `${value}${ssa.perMonthSuffix}` : '—';
   };
+  // Canadian pricing rules (Competition Act drip pricing): a fixed fee we charge
+  // is part of the price, so the figure shown includes it and the line under it
+  // names the fee. The fee is billed whatever the agreed rate, so an unset rate
+  // still names it.
+  const fees = canadian ? pricing.recovery_fees : undefined;
+  const withFee = (
+    cents: number | null | undefined,
+    fee: number,
+    label: string
+  ): PricingRow['value'] => {
+    const priced = (cents ?? 0) > 0;
+    return {
+      amount: priced ? rate((cents ?? 0) + fee) : rate(cents),
+      breakdown: priced
+        ? fill(ssa.feeBreakdown, { rate: money(cents ?? 0), fee: money(fee), label })
+        : fill(ssa.feeOnly, { fee: money(fee), label }),
+    };
+  };
   const monthly: PricingRow[] = [
     {
       label: ssa.perUser,
-      value: rate(pricing.per_user_rate),
-      fee: fees && { label: ssa.regulatoryFee, value: money(fees.regulatory_per_user) },
+      value: fees
+        ? withFee(pricing.per_user_rate, fees.regulatory_per_user, ssa.regulatoryFee)
+        : { amount: rate(pricing.per_user_rate) },
     },
     {
       label: ssa.perNumber,
-      value: rate(pricing.per_did_rate),
-      fee: fees && { label: ssa.emergencyFeeCanada, value: money(fees.emergency_per_number) },
+      value: fees
+        ? withFee(pricing.per_did_rate, fees.emergency_per_number, ssa.emergencyFeeCanada)
+        : { amount: rate(pricing.per_did_rate) },
     },
     {
       label: ssa.perAiLocation,
-      value: rate(pricing.per_voiceai_location_rate),
+      value: { amount: rate(pricing.per_voiceai_location_rate) },
     },
   ];
   return (
@@ -256,7 +277,9 @@ const PricingSummary: React.FC<{
           shows as $0.00 rather than a dash. */}
       <PricingSection
         title={ssa.oneTime}
-        rows={[{ label: ssa.setupFee, value: `${money(setupFee)}${ssa.oneTimeSuffix}` }]}
+        rows={[
+          { label: ssa.setupFee, value: { amount: `${money(setupFee)}${ssa.oneTimeSuffix}` } },
+        ]}
       />
       {canadian && currency === 'USD' && (
         <p className="ssa-notice ssa-pricing-notice" role="note">
@@ -269,9 +292,8 @@ const PricingSummary: React.FC<{
 
 interface PricingRow {
   label: string;
-  value: string;
-  /** A fee charged with this rate, shown inside the row at the rate's own size. */
-  fee?: { label: string; value: string };
+  /** The figure, and the small line under it that breaks it down. */
+  value: { amount: string; breakdown?: string };
 }
 
 const PricingSection: React.FC<{ title: string; rows: PricingRow[] }> = ({ title, rows }) => (
@@ -281,19 +303,21 @@ const PricingSection: React.FC<{ title: string; rows: PricingRow[] }> = ({ title
       {rows.map((r) => (
         <div className="ssa-pricing-item" key={r.label}>
           <dt className="ssa-pricing-label">{r.label}</dt>
-          <dd className="ssa-pricing-value">{r.value}</dd>
-          {/* A second dd of the same group, so the list stays valid markup. */}
-          {r.fee && (
-            <dd className="ssa-pricing-fee">
-              <span className="ssa-pricing-fee-label">{r.fee.label}</span>
-              <span className="ssa-pricing-value">{r.fee.value}</span>
-            </dd>
-          )}
+          <dd className="ssa-pricing-value">
+            <span className="ssa-pricing-amount">{r.value.amount}</span>
+            {r.value.breakdown && (
+              <span className="ssa-pricing-breakdown">{r.value.breakdown}</span>
+            )}
+          </dd>
         </div>
       ))}
     </dl>
   </div>
 );
+
+function fill(template: string, values: Record<string, string>): string {
+  return Object.entries(values).reduce((out, [k, v]) => out.replace(`{${k}}`, v), template);
+}
 
 /** Theme-derived host style + ShadowContainer props shared by gate surfaces. */
 function useGateShell(

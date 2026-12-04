@@ -314,8 +314,9 @@ export interface AccountPricing {
 
 /**
  * DialStack's cost-recovery fees, charged on top of the rates and fixed by
- * DialStack, in cents per month of the account's currency. Show them beside the
- * rates: in Canada they must appear next to any price, never folded into it.
+ * DialStack, in cents per month of the account's currency. In Canada a fixed
+ * fee is part of the price: every price you show, per unit or total, must
+ * include it, with the fee named beside it as a breakdown.
  */
 export interface RecoveryFees {
   /** Regulatory Cost Recovery Fee, per user. */

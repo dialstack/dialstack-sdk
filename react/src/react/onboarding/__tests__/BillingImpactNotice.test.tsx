@@ -89,10 +89,26 @@ describe('onboarding BillingImpactNotice — Canadian accounts', () => {
       pricing: cad,
       sharedData: { account: canadian },
     });
+    // Drip pricing: the fee is a fixed charge of ours, so the total includes it.
+    expect(text()).toContain("Adds CA$16.75/month to this account's bill");
     expect(text()).toContain('1 user seat at CA$15.00 per month.');
     expect(text()).toContain(
       'Plus the Regulatory Cost Recovery Fee of CA$1.75 per user per month.'
     );
+    expect(text()).toContain('Taxes are additional.');
+    expect(text()).not.toContain('Taxes and fees');
+  });
+
+  it('quotes the rate with its fee, and splits it, on a control used repeatedly', async () => {
+    await renderWithOnboarding(
+      <BillingImpactNotice resource="userSeat" count={1} variant="rate" />,
+      { pricing: cad, sharedData: { account: canadian } }
+    );
+    expect(text()).toContain('CA$16.75/month per user seat');
+    expect(text()).toContain(
+      'That is CA$15.00 for the seat plus the Regulatory Cost Recovery Fee of CA$1.75.'
+    );
+    expect(text()).not.toContain('Plus the Regulatory');
   });
 
   it('names the 9-1-1 Service Fee beside a number price', async () => {
@@ -101,6 +117,17 @@ describe('onboarding BillingImpactNotice — Canadian accounts', () => {
       sharedData: { account: canadian },
     });
     expect(text()).toContain('Plus the 9-1-1 Service Fee of CA$0.65 per number per month.');
+  });
+
+  it('names the fee when no rate is agreed, since the fee is billed anyway', async () => {
+    await renderWithOnboarding(<BillingImpactNotice resource="userSeat" count={1} />, {
+      pricing: { ...cad, per_user_rate: 0 } as typeof mockEffectivePricing,
+      sharedData: { account: canadian },
+    });
+    expect(text()).toContain('Adds 1 billable user seat to this account.');
+    expect(text()).toContain(
+      'Plus the Regulatory Cost Recovery Fee of CA$1.75 per user per month.'
+    );
   });
 
   it('adds nothing for a US account', async () => {

@@ -123,7 +123,9 @@ describe('PhoneNumberOrdering billing disclosure', () => {
     expect(text).toContain('Taxes and fees are additional');
   });
 
-  it('quotes a CAD account in Canadian dollars with the 9-1-1 Service Fee beside the price', async () => {
+  // Drip pricing: the fee is a fixed charge of ours, so the total includes it
+  // and the line below names it, leaving only taxes to add.
+  it('quotes a CAD account in Canadian dollars, the 9-1-1 Service Fee in the total', async () => {
     const el = await confirmStep({
       country: 'CA',
       pricing: {
@@ -134,8 +136,11 @@ describe('PhoneNumberOrdering billing disclosure', () => {
     });
 
     const text = disclosure(el);
+    expect(text).toContain("Adds CA$7.30/month to this account's bill");
     expect(text).toContain('2 phone numbers at CA$3.00 each per month');
     expect(text).toContain('Plus the 9-1-1 Service Fee of CA$0.65 per number per month');
+    expect(text).toContain('Taxes are additional');
+    expect(text).not.toContain('Taxes and fees');
     expect(text).not.toContain('exchange rate');
   });
 
@@ -150,6 +155,7 @@ describe('PhoneNumberOrdering billing disclosure', () => {
     });
 
     const text = disclosure(el);
+    expect(text).toContain("Adds $11.00/month to this account's bill");
     expect(text).toContain('Plus the 9-1-1 Service Fee of $0.50 per number per month');
     expect(text).toContain('will vary with the exchange rate');
   });
@@ -164,6 +170,8 @@ describe('PhoneNumberOrdering billing disclosure', () => {
     });
 
     expect(disclosure(el)).not.toContain('9-1-1 Service Fee');
+    expect(disclosure(el)).toContain('$10.00');
+    expect(disclosure(el)).toContain('Taxes and fees are additional');
   });
 
   it('states that a sandbox account is not billed instead of quoting a price', async () => {

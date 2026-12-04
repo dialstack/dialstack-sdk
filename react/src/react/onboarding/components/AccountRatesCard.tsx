@@ -35,6 +35,7 @@ export const AccountRatesCard: React.FC = () => {
   const copy = locale.onboardingPortal.rates;
   const canadian = account?.country === 'CA';
   const fees = canadian ? pricing?.recovery_fees : undefined;
+  const taxes = canadian ? copy.taxesOnly : copy.taxesAndFees;
   const numberLocale = formatting?.dateLocale ?? 'en-US';
   // Amounts follow the viewer's own convention unless the host sets a locale.
   const moneyLocale = formatting?.dateLocale ?? defaultMoneyLocale();
@@ -113,23 +114,35 @@ export const AccountRatesCard: React.FC = () => {
               bare. */}
           <Section title={copy.monthly}>
             {rows.map(({ field, label, cents, pendingCents }) => {
-              // Canadian pricing rules: the fee a rate carries sits with it, at
-              // the same size and weight, never folded into the price.
+              // Canadian pricing rules (Competition Act drip pricing): a fixed
+              // fee we charge is part of the price, so the figure includes it and
+              // the line under it names the fee. The fee is billed whatever the
+              // agreed rate, so an unset rate still names it.
               const fee =
                 field === 'per_user_rate' && fees
-                  ? { label: copy.regulatoryFee, amount: money(fees.regulatory_per_user) }
+                  ? { cents: fees.regulatory_per_user, label: copy.regulatoryFee }
                   : field === 'per_did_rate' && fees
-                    ? { label: copy.emergencyFeeCanada, amount: money(fees.emergency_per_number) }
+                    ? { cents: fees.emergency_per_number, label: copy.emergencyFeeCanada }
                     : undefined;
+              const feeCents = fee?.cents ?? 0;
+              const breakdown = fee
+                ? cents > 0
+                  ? fill(copy.feeBreakdown, {
+                      rate: money(cents),
+                      fee: money(fee.cents),
+                      label: fee.label,
+                    })
+                  : fill(copy.feeOnly, { fee: money(fee.cents), label: fee.label })
+                : undefined;
               return (
                 <Row
                   key={field}
                   label={copy[label]}
-                  rate={cents > 0 ? money(cents) : copy.rateNotSet}
+                  rate={cents > 0 ? money(cents + feeCents) : copy.rateNotSet}
                   pending={
                     pendingCents !== undefined && pendingFrom
                       ? fill(copy.pendingRate, {
-                          rate: money(pendingCents),
+                          rate: money(pendingCents + feeCents),
                           date: day(pendingFrom),
                         })
                       : undefined
@@ -140,7 +153,7 @@ export const AccountRatesCard: React.FC = () => {
                   note={
                     field === 'per_voiceai_location_rate' ? copy.voiceAiPerLocationNote : undefined
                   }
-                  fee={fee}
+                  breakdown={breakdown}
                 />
               );
             })}
@@ -168,9 +181,8 @@ export const AccountRatesCard: React.FC = () => {
             {copy.usdNotice}
           </p>
         )}
-        <p className="portal-rates-note">
-          {changing ? `${copy.pendingNote} ${copy.taxesAndFees}` : copy.taxesAndFees}
-        </p>
+        {/* A Canadian account's fees are in the figures, so only taxes are left. */}
+        <p className="portal-rates-note">{changing ? `${copy.pendingNote} ${taxes}` : taxes}</p>
       </>
     );
   };
@@ -206,25 +218,19 @@ const Row: React.FC<{
   pending?: string;
   /** Qualifies this rate only, so it sits under its label. */
   note?: string;
-  /** A fee charged with this rate, shown inside the row at the rate's own size. */
-  fee?: { label: string; amount: string };
-}> = ({ label, rate, pending, note, fee }) => (
-  <div className={fee ? 'portal-rates-row portal-rates-row-with-fee' : 'portal-rates-row'}>
+  /** Breaks the rate down when it includes a fee. */
+  breakdown?: string;
+}> = ({ label, rate, pending, note, breakdown }) => (
+  <div className="portal-rates-row">
     <dt>
       <span className="portal-rates-label">{label}</span>
       {note && <span className="portal-rates-row-note">{note}</span>}
     </dt>
     <dd>
       <span className="portal-rates-amount">{rate}</span>
+      {breakdown !== undefined && <span className="portal-rates-breakdown">{breakdown}</span>}
       {pending !== undefined && <span className="portal-rates-pending">{pending}</span>}
     </dd>
-    {/* A second dd of the same group, so the list stays valid markup. */}
-    {fee && (
-      <dd className="portal-rates-fee">
-        <span className="portal-rates-fee-label">{fee.label}</span>
-        <span className="portal-rates-amount">{fee.amount}</span>
-      </dd>
-    )}
   </div>
 );
 

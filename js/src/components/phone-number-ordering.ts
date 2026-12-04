@@ -1882,14 +1882,19 @@ export class PhoneNumberOrderingComponent extends BaseComponent {
       return tollFree ? line(null, tollFree) : '';
     }
 
+    // Canadian pricing rules (Competition Act drip pricing): the 9-1-1 Service
+    // Fee is a fixed fee we charge, so the total includes it and the line below
+    // names it, leaving only taxes to add.
+    const canadian = this.pricing?.country === 'CA';
+    const fee = canadian ? (this.pricing?.recovery_fees?.emergency_per_number ?? 0) : 0;
     return line(
-      this.t(key('headline'), { amount: this.formatRate(rate * count) }),
+      this.t(key('headline'), { amount: this.formatRate((rate + fee) * count) }),
       [
         this.t(key('detail'), { count, rate: this.formatRate(rate) }),
         ...this.canadianFeeLines(key),
         tollFree,
         this.t(key('timing')),
-        this.t(key('taxesAndFees')),
+        this.t(key(canadian ? 'taxesOnly' : 'taxesAndFees')),
       ]
         .filter(Boolean)
         .join(' ')

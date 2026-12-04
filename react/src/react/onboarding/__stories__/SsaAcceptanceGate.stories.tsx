@@ -64,8 +64,8 @@ export const Default: GateStory = {
 };
 
 /**
- * A Canadian account billed in CAD: rates in Canadian dollars, with the
- * cost-recovery fees beside them.
+ * A Canadian account billed in CAD: rates in Canadian dollars, each shown with
+ * its cost-recovery fee included and broken down under it.
  */
 export const CanadianAccountInCAD: GateStory = {
   args: {
@@ -81,7 +81,10 @@ export const CanadianAccountInCAD: GateStory = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText(ssa.emergencyFeeCanada)).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByText('CA$2.65')).toBeInTheDocument());
+    await expect(
+      canvas.getByText(`CA$2.00 + CA$0.65 ${ssa.emergencyFeeCanada}`)
+    ).toBeInTheDocument();
     await expect(canvas.getByText('CA$19.00')).toBeInTheDocument();
   },
 };

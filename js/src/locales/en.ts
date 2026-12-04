@@ -468,6 +468,8 @@ export const en = {
           'Unlike calls to local numbers, every inbound minute to a toll-free number is billed.',
         timing: 'Billing starts when each number activates.',
         taxesAndFees: 'Taxes and fees are additional.',
+        /** Canadian accounts: the fee is in the total, so only taxes are added. */
+        taxesOnly: 'Taxes are additional.',
         noPrice: 'These numbers are billable on this account.',
         noPrice_one: 'This number is billable on this account.',
         noPrice_other: 'These numbers are billable on this account.',
@@ -645,7 +647,14 @@ export const en = {
       },
       startsOnActivation: 'Billing starts when each number activates.',
       taxesAndFees: 'Taxes and fees are additional.',
+      /** Canadian accounts: the fees are in the figure quoted, so only taxes are added. */
+      taxesOnly: 'Taxes are additional.',
       notBilled: 'This account is not billed, so this costs nothing.',
+      // Canadian accounts: the per-unit rate quoted includes the fee; this splits it.
+      rateBreakdown: {
+        userSeat: 'That is {rate} for the seat plus the Regulatory Cost Recovery Fee of {fee}.',
+        phoneNumber: 'That is {rate} for the number plus the 9-1-1 Service Fee of {fee}.',
+      },
       // Canadian accounts: the cost-recovery fee sits beside the price.
       feeCanada: {
         userSeat: 'Plus the Regulatory Cost Recovery Fee of {fee} per user per month.',
@@ -1271,9 +1280,12 @@ export const en = {
       oneTimeSuffix: '',
       monthly: 'Monthly',
       oneTime: 'One-time',
-      // Canadian accounts: the cost-recovery fee each rate carries.
+      // Canadian accounts: the cost-recovery fee each rate carries. The figure
+      // shown includes it; the line under it breaks it down.
       regulatoryFee: 'Regulatory Cost Recovery Fee',
       emergencyFeeCanada: '9-1-1 Service Fee',
+      feeBreakdown: '{rate} + {fee} {label}',
+      feeOnly: 'Plus {fee} {label}',
       usdNotice:
         'Prices are in US dollars. The cost in Canadian dollars will vary with the exchange rate.',
       agreementLabel: 'Service Subscription Agreement',
@@ -1322,12 +1334,16 @@ export const en = {
       pendingRate: '{rate} from {date}',
       pendingNote: 'Rate changes take effect at the start of the next billing period.',
       taxesAndFees: 'Taxes and fees are additional.',
+      taxesOnly: 'Taxes are additional.',
       notBilled: 'This account is not billed.',
       noRates: 'No rates are set for this account yet.',
       unavailable: 'Rates are unavailable right now.',
-      // Canadian accounts: the cost-recovery fee each rate carries.
+      // Canadian accounts: the cost-recovery fee each rate carries. The figure
+      // shown includes it; the line under it breaks it down.
       regulatoryFee: 'Regulatory Cost Recovery Fee',
       emergencyFeeCanada: '9-1-1 Service Fee',
+      feeBreakdown: '{rate} + {fee} {label}',
+      feeOnly: 'Plus {fee} {label}',
       usdNotice:
         'Prices are in US dollars. The cost in Canadian dollars will vary with the exchange rate.',
     },

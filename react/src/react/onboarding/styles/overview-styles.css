@@ -600,32 +600,16 @@
   white-space: nowrap;
 }
 
-/* A rate that carries a fee: the fee is a second line inside the same row,
-   indented under the rate, its amount aligned with the rate's. */
-.portal-rates-row-with-fee {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-
-.portal-rates-fee {
-  flex-basis: 100%;
-  display: flex;
-  justify-content: space-between;
-  gap: var(--ds-layout-spacing-md);
-  margin: 2px 0 0;
-  text-align: left;
-}
-
-.portal-rates-fee-label {
-  min-width: 0;
-  padding-left: 12px;
-  border-left: 2px solid var(--ds-color-border);
-}
-
+.portal-rates-breakdown,
 .portal-rates-pending {
   display: block;
   margin-top: 2px;
   font-size: 12px;
   color: var(--ds-color-text-secondary);
   white-space: nowrap;
+}
+
+/* The fee's name is long: let it wrap rather than push the row wider. */
+.portal-rates-breakdown {
+  white-space: normal;
 }

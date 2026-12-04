@@ -259,13 +259,29 @@ describe('onboarding AccountRatesCard — Canadian accounts', () => {
       } as typeof IN_FORCE,
       sharedData: { account: canadian },
     });
-    expect(text()).toContain('Regulatory Cost Recovery Fee');
-    expect(row('Per user')).toContain('CA$30.00');
-    expect(row('Per user')).toContain('Regulatory Cost Recovery FeeCA$1.75');
-    expect(text()).toContain('9-1-1 Service Fee');
-    expect(row('Per phone number')).toContain('CA$5.00');
-    expect(row('Per phone number')).toContain('9-1-1 Service FeeCA$0.65');
+    // The fee is part of the price: the figure includes it, and the line under
+    // it names the fee.
+    expect(row('Per user')).toContain('CA$31.75');
+    expect(row('Per user')).toContain('CA$30.00 + CA$1.75 Regulatory Cost Recovery Fee');
+    expect(row('Per phone number')).toContain('CA$5.65');
+    expect(row('Per phone number')).toContain('CA$5.00 + CA$0.65 9-1-1 Service Fee');
+    expect(text()).toContain('Taxes are additional.');
+    expect(text()).not.toContain('Taxes and fees');
     expect(text()).not.toContain('exchange rate');
+  });
+
+  it('names the fee on a rate that is not set', async () => {
+    await renderWithOnboarding(<AccountRatesCard />, {
+      pricing: {
+        ...IN_FORCE,
+        per_user_rate: 0,
+        currency: 'CAD',
+        recovery_fees: { regulatory_per_user: 175, emergency_per_number: 65 },
+      } as typeof IN_FORCE,
+      sharedData: { account: canadian },
+    });
+    expect(row('Per user')).toContain('Not set');
+    expect(row('Per user')).toContain('Plus CA$1.75 Regulatory Cost Recovery Fee');
   });
 
   it('tells a Canadian account billed in USD about the exchange rate', async () => {
@@ -277,7 +293,8 @@ describe('onboarding AccountRatesCard — Canadian accounts', () => {
       } as typeof IN_FORCE,
       sharedData: { account: canadian },
     });
-    expect(row('Per user')).toContain('Regulatory Cost Recovery Fee$1.45');
+    expect(row('Per user')).toContain('$31.45');
+    expect(row('Per user')).toContain('$30.00 + $1.45 Regulatory Cost Recovery Fee');
     expect(text()).toContain('will vary with the exchange rate');
   });
 

@@ -326,14 +326,12 @@ describe('SsaAcceptanceGate — Canadian accounts', () => {
       effectivePricing: { ...mockEffectivePricing, currency: 'CAD', recovery_fees: fees },
     });
     expect(screen.getByText('CA$19.00')).toBeInTheDocument();
-    // Each fee sits inside the row of the rate it is charged with, at the
-    // rate's own size.
-    const userRow = screen.getByText(ssa.perUser).closest('.ssa-pricing-item');
-    expect(userRow?.textContent).toContain('CA$15.00');
-    expect(userRow?.textContent).toContain(`${ssa.regulatoryFee}CA$1.75`);
-    const numberRow = screen.getByText(ssa.perNumber).closest('.ssa-pricing-item');
-    expect(numberRow?.textContent).toContain('CA$2.00');
-    expect(numberRow?.textContent).toContain(`${ssa.emergencyFeeCanada}CA$0.65`);
+    // The fee is part of the price: the figure includes it, and the line under
+    // it names the fee.
+    expect(screen.getByText('CA$16.75')).toBeInTheDocument();
+    expect(screen.getByText(`CA$15.00 + CA$1.75 ${ssa.regulatoryFee}`)).toBeInTheDocument();
+    expect(screen.getByText('CA$2.65')).toBeInTheDocument();
+    expect(screen.getByText(`CA$2.00 + CA$0.65 ${ssa.emergencyFeeCanada}`)).toBeInTheDocument();
     expect(screen.queryByText(ssa.usdNotice)).not.toBeInTheDocument();
   });
 
@@ -347,9 +345,8 @@ describe('SsaAcceptanceGate — Canadian accounts', () => {
       },
     });
     expect(screen.getByText(ssa.usdNotice)).toBeInTheDocument();
-    expect(screen.getByText(ssa.perUser).closest('.ssa-pricing-item')?.textContent).toContain(
-      `${ssa.regulatoryFee}$1.45`
-    );
+    expect(screen.getByText('$16.45')).toBeInTheDocument();
+    expect(screen.getByText(`$15.00 + $1.45 ${ssa.regulatoryFee}`)).toBeInTheDocument();
   });
 
   it('shows a US account neither the fees nor the notice', () => {

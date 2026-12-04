@@ -52,46 +52,59 @@ export const BillingImpactNotice: React.FC<BillingImpactNoticeProps> = ({
     if (!dialstack.livemode) return copy.notBilled;
 
     const rate = (resource === 'userSeat' ? pricing?.per_user_rate : pricing?.per_did_rate) ?? 0;
-    // 0 is how an unset rate is stored, and the billing run falls back to a
-    // catalog default. Neither is the customer's agreed price, so name the
-    // billable resource and stop there.
-    if (rate <= 0) {
-      return variant === 'rate'
-        ? copy.noPriceRate[resource]
-        : fill(plural(copy.noPrice[resource], count), { count });
-    }
-
     const money = (cents: number) =>
       new Intl.NumberFormat(formatting?.dateLocale ?? defaultMoneyLocale(), {
         style: 'currency',
         currency: pricing?.currency ?? 'USD',
       }).format(cents / 100);
 
-    // Canadian pricing rules: the fee this resource carries appears with its
-    // price, and an account billed in USD is told its cost varies with the
-    // exchange rate.
-    const canadianFeeLines = (): string[] => {
-      const fees = pricing?.recovery_fees;
-      if (account?.country !== 'CA' || !fees) return [];
-      const fee = resource === 'userSeat' ? fees.regulatory_per_user : fees.emergency_per_number;
+    // Canadian pricing rules (Competition Act drip pricing): a fixed fee we
+    // charge is part of the price, so the figure quoted includes it and the line
+    // below names it. An account billed in USD is told its cost varies with the
+    // exchange rate. The fee is billed per user and per number whatever the
+    // agreed rate, so it is named on the unpriced line too.
+    const canadian = account?.country === 'CA';
+    const fees = canadian ? pricing?.recovery_fees : undefined;
+    const fee = !fees
+      ? 0
+      : resource === 'userSeat'
+        ? fees.regulatory_per_user
+        : fees.emergency_per_number;
+    const usdNotice = canadian && pricing?.currency === 'USD' ? [copy.usdNotice] : [];
+    const feeLines = (): string[] => [
+      ...(fee > 0 ? [fill(copy.feeCanada[resource], { fee: money(fee) })] : []),
+      ...usdNotice,
+    ];
+    // Its fees are in the figure, so only taxes are left to add.
+    const taxes = canadian ? copy.taxesOnly : copy.taxesAndFees;
+
+    // 0 is how an unset rate is stored, and the billing run falls back to a
+    // catalog default. Neither is the customer's agreed price, so name the
+    // billable resource and its fee, and stop there.
+    if (rate <= 0) {
       return [
-        fill(copy.feeCanada[resource], { fee: money(fee) }),
-        ...(pricing?.currency === 'USD' ? [copy.usdNotice] : []),
-      ];
-    };
+        variant === 'rate'
+          ? copy.noPriceRate[resource]
+          : fill(plural(copy.noPrice[resource], count), { count }),
+        ...feeLines(),
+      ].join(' ');
+    }
 
     if (variant === 'rate') {
       return (
         <>
           <div className="billing-impact-headline">
-            {fill(copy.rateHeadline[resource], { rate: money(rate) })}
+            {fill(copy.rateHeadline[resource], { rate: money(rate + fee) })}
           </div>
           <div>
             {[
               copy.rateDetail[resource],
-              ...canadianFeeLines(),
+              ...(fee > 0
+                ? [fill(copy.rateBreakdown[resource], { rate: money(rate), fee: money(fee) })]
+                : []),
+              ...usdNotice,
               ...(resource === 'phoneNumber' ? [copy.startsOnActivation] : []),
-              copy.taxesAndFees,
+              taxes,
             ].join(' ')}
           </div>
         </>
@@ -101,14 +114,14 @@ export const BillingImpactNotice: React.FC<BillingImpactNoticeProps> = ({
     return (
       <>
         <div className="billing-impact-headline">
-          {fill(copy.headline, { amount: money(rate * count) })}
+          {fill(copy.headline, { amount: money((rate + fee) * count) })}
         </div>
         <div>
           {[
             fill(plural(copy.detail[resource], count), { count, rate: money(rate) }),
-            ...canadianFeeLines(),
+            ...feeLines(),
             ...(resource === 'phoneNumber' ? [copy.startsOnActivation] : []),
-            copy.taxesAndFees,
+            taxes,
           ].join(' ')}
         </div>
       </>
