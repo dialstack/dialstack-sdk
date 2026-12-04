@@ -23,6 +23,8 @@ describe('calls in progress on presence', () => {
       id,
       caller: { user: 'user_01h2xcejqtf2nbrexx3vqjhp42' },
       callee: ended ? null : { user: null },
+      state: ended ? 'ended' : 'connected',
+      ringing: [],
       ended_at: ended ? '2026-12-01T10:00:00Z' : null,
     }) as CallPresence;
 
@@ -128,6 +130,7 @@ describe('calls in progress on presence', () => {
             ': heartbeat\n\n',
             frame('snapshot', { object: 'list', data: [call('call_a')] }),
             frame('call', call('call_b')),
+            frame('call', { object: 'call', id: 'call_a', deleted: true }),
             frame('call', call('call_b', true)),
             frame('terminated', { reason: 'shutdown' })
           )
@@ -135,19 +138,21 @@ describe('calls in progress on presence', () => {
         .mockImplementation(() => new Promise(() => {}));
       const onSnapshot = jest.fn();
       const onCall = jest.fn();
+      const onCallDeleted = jest.fn();
       const onTerminated = jest.fn();
 
       const subscription = client.presence.subscribeCalls(
-        { onSnapshot, onCall, onTerminated },
+        { onSnapshot, onCall, onCallDeleted, onTerminated },
         options
       );
       await flush();
 
       expect(onSnapshot).toHaveBeenCalledWith([call('call_a')]);
-      expect(onCall.mock.calls.map(([c]) => [c.id, c.ended_at])).toEqual([
-        ['call_b', null],
-        ['call_b', '2026-12-01T10:00:00Z'],
+      expect(onCall.mock.calls.map(([c]) => [c.id, c.state])).toEqual([
+        ['call_b', 'connected'],
+        ['call_b', 'ended'],
       ]);
+      expect(onCallDeleted).toHaveBeenCalledWith('call_a');
       expect(onTerminated).toHaveBeenCalledWith('shutdown');
       subscription.close();
     });

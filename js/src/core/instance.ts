@@ -353,6 +353,9 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
   >();
   private reconnectAttempts = 0;
   private authStreamFailures = 0;
+  // Set when a newer stream of the same user replaced this instance's: it
+  // stays closed until its listeners are all removed and one is added again.
+  private eventStreamReplaced = false;
 
   constructor(params: DialStackInitParams) {
     this.publishableKey = params.publishableKey;
@@ -2547,7 +2550,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     this.eventListeners.get(event)!.add(handler as CallEventHandler<unknown>);
 
     // Lazy connect: start SSE on first listener
-    if (!this.eventStreamController) {
+    if (!this.eventStreamController && !this.eventStreamReplaced) {
       this.connectEventStream();
     }
   }
@@ -2568,6 +2571,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     // Disconnect SSE if no listeners remain
     if (this.hasNoListeners()) {
       this.disconnectEventStream();
+      this.eventStreamReplaced = false;
     }
   }
 
@@ -2677,6 +2681,10 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         buffer = events.pop() || ''; // Keep incomplete event in buffer
 
         for (const eventText of events) {
+          if (/^event: replaced$/m.test(eventText)) {
+            this.stopReplacedEventStream();
+            return;
+          }
           // The server sends `connected` the moment it accepts the stream, so
           // only what follows (a heartbeat every 5s, or an event) shows the
           // stream is healthy. Resetting the backoff on acceptance made a
@@ -2696,6 +2704,19 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       console.error('DialStack: SSE connection error:', error);
       this.scheduleReconnect();
     }
+  }
+
+  /**
+   * Stop for good: a newer stream of the same user took this one's place, and
+   * reconnecting would replace it in turn.
+   */
+  private stopReplacedEventStream(): void {
+    console.error(
+      'DialStack: event stream replaced by a newer one for this user; not reconnecting. ' +
+        'Remove all listeners and add one again to reconnect.'
+    );
+    this.eventStreamReplaced = true;
+    this.disconnectEventStream();
   }
 
   /**
@@ -2846,6 +2867,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     // Disconnect SSE and clear event listeners
     this.disconnectEventStream();
     this.eventListeners.clear();
+    this.eventStreamReplaced = false;
 
     // Dispatch logout event to all components
     this.components.forEach((component) => {

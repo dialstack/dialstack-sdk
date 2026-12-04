@@ -1182,10 +1182,12 @@ export type CallBlockedReason =
  *
  * The record is lifecycle-spanning: it can be retrieved while the call is still
  * live, in which case it is a sparse projection: its identity, numbers,
- * direction and start time, and who is on it (`caller` and `callee`).
- * `status`, `to_label`, `ended_at`, `duration_seconds`, `answered_at`,
- * `connected_at`, `hangup_cause`, `summary`, and `recording_url` are null
- * until the call completes, and `quality_metrics` is empty. `to_number` is present live for
+ * direction and start time, who is on it (`caller` and `callee`), its `state`
+ * and who it rings (`ringing`), and `answered_at` and `connected_at` once they
+ * happen. `user`, `status`, `to_label`, `ended_at`, `duration_seconds`,
+ * `hangup_cause`, `summary`, and `recording_url` are null until the call
+ * completes, except that a presence subscription's last frame for a call
+ * carries its `status` and `ended_at`, and `quality_metrics` is empty. `to_number` is present live for
  * outbound and internal calls but null for inbound ones, whose routed
  * destination is resolved later.
  */
@@ -1216,6 +1218,24 @@ export interface CallLog {
    * of the account's users.
    */
   callee: CallParty | null;
+  /**
+   * Where the call is, read off its other fields: `ringing` while `ringing`
+   * names someone, whatever `callee` is; `connected` while `ringing` is empty
+   * and `callee` is set; `initiated` while neither (a greeting, a menu, a
+   * queue, a park slot, voicemail); `ended` on a call's last frame and on
+   * every finished call.
+   */
+  state: CallState;
+  /**
+   * Who the call is ringing now, in the order they were dialed, each a party
+   * like `caller` and `callee`: one of the account's users once, however many
+   * of their phones ring, and each outside number with a null `user`. Someone
+   * is listed once their phone, or the outside number's carrier, reports that
+   * it is ringing or that the call is in progress, which many carriers report
+   * instead of ringing; a number that is not in service can be listed until
+   * the call fails. Empty unless `state` is `ringing`.
+   */
+  ringing: CallParty[];
   user: string | null;
   endpoint: string | null;
   /**
@@ -1262,7 +1282,9 @@ export interface CallLog {
    * When the call was answered at the signalling level. A greeting, menu, or
    * voice app answering the media path counts, so for inbound calls this is
    * often the platform answer rather than when a person picked up — use
-   * `connected_at` for that.
+   * `connected_at` for that. Null for an unanswered call. On a call in
+   * progress, null until a user, voicemail or a voice app takes it, even if a
+   * greeting or menu answered it earlier.
    */
   answered_at: string | null;
   /**
@@ -1272,9 +1294,17 @@ export interface CallLog {
    * by voicemail.
    */
   connected_at: string | null;
+  /**
+   * When the call ended. Null while the call is live; a presence
+   * subscription's last frame for a call (`state: 'ended'`) carries it.
+   */
   ended_at: string | null;
   duration_seconds: number | null;
-  /** Final status, derived once the call ends. Null while the call is live. */
+  /**
+   * Final status, derived once the call ends. Null while the call is live; a
+   * presence subscription's last frame for a call (`state: 'ended'`) can
+   * carry it.
+   */
   status: CallStatus | null;
   /** Q.850 hangup cause of the destination leg when the call couldn't connect. */
   hangup_cause: number | null;
@@ -1289,6 +1319,9 @@ export interface CallLog {
   recording_url: string | null;
   quality_metrics: QualityMetricLeg[];
 }
+
+/** Where a call is. See {@link CallLog.state}. */
+export type CallState = 'initiated' | 'ringing' | 'connected' | 'ended';
 
 /** One side of a call in progress. */
 export interface CallParty {
@@ -3620,6 +3653,22 @@ export interface ParkSlotPresence {
 export type CallPresence = CallLog;
 
 /**
+ * A call that left what a subscription shows while it goes on: drop it. It
+ * carries nothing else about the call. Any subscription can receive it.
+ */
+export interface DeletedCallPresence {
+  object: 'call';
+  id: string;
+  deleted: true;
+}
+
+/**
+ * A subscription's `call` frame: the call's whole new state, or a
+ * {@link DeletedCallPresence}. Tell them apart by `deleted`.
+ */
+export type CallPresenceFrame = CallPresence | DeletedCallPresence;
+
+/**
  * A user's or a park slot's presence, discriminated by `object`. A list read
  * with `calls: true` carries `CallPresence` items too.
  */
@@ -3705,10 +3754,17 @@ export interface CallSubscriptionHandlers {
   onSnapshot?: (calls: CallPresence[]) => void;
   /**
    * One call's whole new state. It supersedes what you had; a call you have not
-   * seen is a new call. Drop the call when its `ended_at` is set: that is its
+   * seen is a new call. Drop the call when its `state` is `ended`: that is its
    * last frame.
    */
   onCall?: (call: CallPresence) => void;
+  /**
+   * A call left what the subscription shows while it goes on: drop it. Any
+   * subscription can receive it; with a user session, a call leaves when it
+   * stops naming the user, for example when another user answers a call that
+   * rang them.
+   */
+  onCallDeleted?: (callId: string) => void;
   /**
    * The server ended the subscription and a reconnect is needed — `reason` is
    * why. Recovery is the same in every case: reconnect and take the fresh
@@ -6802,9 +6858,15 @@ function dispatchCallFrame(frame: string, handlers: CallSubscriptionHandlers): v
           )
         );
         break;
-      case 'call':
-        handlers.onCall?.(parsed as CallPresence);
+      case 'call': {
+        const call = parsed as CallPresenceFrame;
+        if ('deleted' in call) {
+          handlers.onCallDeleted?.(call.id);
+        } else {
+          handlers.onCall?.(call);
+        }
         break;
+      }
       case 'terminated':
         handlers.onTerminated?.(String(parsed.reason ?? ''));
         break;

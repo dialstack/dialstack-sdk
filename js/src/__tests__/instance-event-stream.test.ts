@@ -264,4 +264,43 @@ describe('DialStackInstanceImplClass event stream', () => {
       lastStream().fail();
     }, 1000);
   });
+
+  const REPLACED = 'event: replaced\ndata: {"reason":"newer_stream"}\n\n';
+
+  it('stops for good when a newer stream of the same user replaces it', async () => {
+    const instance = await newInstance();
+    const handler = jest.fn();
+    instance.on('call.incoming', handler);
+    await jest.advanceTimersByTimeAsync(200);
+
+    lastStream().push(CONNECTED + HEARTBEAT + REPLACED);
+    lastStream().close();
+    await jest.advanceTimersByTimeAsync(60_000);
+
+    // Reconnecting would replace the newer stream in turn.
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(openStreams()).toHaveLength(0);
+    expect(console.error).toHaveBeenCalledTimes(1);
+
+    // Another listener on the same instance does not take the slot back.
+    instance.on('call.ringing', jest.fn());
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconnects a replaced stream once its listeners are removed and added again', async () => {
+    const instance = await newInstance();
+    const handler = jest.fn();
+    instance.on('call.incoming', handler);
+    await jest.advanceTimersByTimeAsync(200);
+    lastStream().push(CONNECTED + REPLACED);
+    await jest.advanceTimersByTimeAsync(0);
+
+    instance.off('call.incoming', handler);
+    instance.on('call.incoming', handler);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(openStreams()).toHaveLength(1);
+  });
 });
