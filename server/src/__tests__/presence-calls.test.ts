@@ -21,8 +21,8 @@ describe('calls in progress on presence', () => {
     ({
       object: 'call',
       id,
-      caller: { user: 'user_01h2xcejqtf2nbrexx3vqjhp42' },
-      callee: ended ? null : { user: null },
+      caller: { type: 'user' as const, user: 'user_01h2xcejqtf2nbrexx3vqjhp42' },
+      callee: ended ? null : { type: 'phone_number' as const, phone_number: '+14155550100' },
       state: ended ? 'ended' : 'connected',
       ringing: [],
       ended_at: ended ? '2026-12-01T10:00:00Z' : null,
@@ -89,12 +89,12 @@ describe('calls in progress on presence', () => {
       );
       const withCalls = await client.presence.list({ calls: true }, options);
       const callers = withCalls.data.map((item) =>
-        item.object === 'call' ? item.caller?.user : null
+        item.object === 'call' ? item.caller?.type : null
       );
       const flag: boolean = Math.random() < 2;
       const maybeCalls = await client.presence.list({ calls: flag }, options);
       const maybeCallers = maybeCalls.data.map((item) =>
-        item.object === 'call' ? item.caller?.user : null
+        item.object === 'call' ? item.caller?.type : null
       );
       expect([described, callers, maybeCallers]).toEqual([[], [], []]);
     });

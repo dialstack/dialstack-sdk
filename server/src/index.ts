@@ -1214,8 +1214,7 @@ export interface CallLog {
    * is not always who the call dialed (`to_number`). Null while nothing is
    * connected to the caller, for example while the call rings, waits in a park
    * slot, plays a greeting or menu, waits in a queue or is in voicemail, and on
-   * a finished call. A callee whose `user` is null is connected but isn't one
-   * of the account's users.
+   * a finished call.
    */
   callee: CallParty | null;
   /**
@@ -1229,11 +1228,11 @@ export interface CallLog {
   /**
    * Who the call is ringing now, in the order they were dialed, each a party
    * like `caller` and `callee`: one of the account's users once, however many
-   * of their phones ring, and each outside number with a null `user`. Someone
-   * is listed once their phone, or the outside number's carrier, reports that
-   * it is ringing or that the call is in progress, which many carriers report
-   * instead of ringing; a number that is not in service can be listed until
-   * the call fails. Empty unless `state` is `ringing`.
+   * of their phones ring, and an outside number once each time it is dialed.
+   * Someone is listed once their phone, or the outside number's carrier,
+   * reports that it is ringing or that the call is in progress, which many
+   * carriers report instead of ringing; a number that is not in service can be
+   * listed until the call fails. Empty unless `state` is `ringing`.
    */
   ringing: CallParty[];
   user: string | null;
@@ -1323,14 +1322,35 @@ export interface CallLog {
 /** Where a call is. See {@link CallLog.state}. */
 export type CallState = 'initiated' | 'ringing' | 'connected' | 'ended';
 
-/** One side of a call in progress. */
-export interface CallParty {
-  /**
-   * The account's user on this side, or null when the party isn't one of the
-   * account's users, such as an outside number or a voice app's audio.
-   */
-  user: string | null;
-}
+/**
+ * One side of a call in progress. `type` says what kind of party it is, and
+ * only the field named after it is present, as on `call.answered`'s
+ * `answered_by`. More types may be added: treat a type you don't recognize as
+ * `unknown`.
+ */
+export type CallParty =
+  | {
+      /** One of the account's users. */
+      type: 'user';
+      /** The user's ID. */
+      user: string;
+    }
+  | {
+      /** An outside number. */
+      type: 'phone_number';
+      /** The number, in E.164 format. */
+      phone_number: string;
+    }
+  | {
+      /** A voice app's audio. */
+      type: 'voice_app';
+      /** The voice app's ID. */
+      voice_app: string;
+    }
+  | {
+      /** A party that can't be named. */
+      type: 'unknown';
+    };
 
 export type CallExpand = 'did' | 'remote_number';
 
