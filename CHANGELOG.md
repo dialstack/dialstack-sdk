@@ -5,6 +5,102 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.14.0](https://github.com/dialstack/dialstack-sdk/compare/v3.13.0...v3.14.0) (2026-12-06)
+
+### Features
+
+- **server: Calls in progress on presence.** `presence.list()` with
+  `calls: true` includes every call in progress in the account (`CallPresence`,
+  the same object `calls.retrieve()` returns while the call goes on), and the
+  list is typed `PresenceItem | CallPresence` accordingly. The new
+  `presence.subscribeCalls()` streams them (`CallSubscriptionHandlers`): every
+  call on connect and after each reconnect (`onSnapshot`), then each call's
+  whole new state (`onCall`), `onCallDeleted` when a call leaves the
+  subscription, and `onTerminated` / `onError`. A call's last frame has
+  `state: 'ended'` and carries its `status` and `ended_at`.
+- **server: Who is on a call.** `CallLog` gains `caller` and `callee`
+  (`CallParty`: a user, an outside phone number, a voice app's audio, or
+  `unknown`), `state` (`CallState`: `initiated`, `ringing`, `connected`,
+  `ended`) and `ringing`, the parties the call is ringing now. They are filled
+  in while the call is in progress; on a finished call `caller` and `callee` are
+  null, `ringing` is empty and `state` is `ended`. More `CallParty` types may be
+  added: treat one you don't recognize as `unknown`. `ListenerChannel`'s
+  `caller` and `callee` are now documented in terms of these parties.
+- **server: Supervised transfer.** `TransferAction.mode` accepts
+  `'supervised'`: the caller is handed to the target as with a blind transfer,
+  and the action succeeds once the caller is connected (answered, picked up by
+  a queue agent, retrieved from a park slot, or taken by a voice app). If the
+  target's routing would end the call or send it to voicemail, or the new
+  `timeout` (1–3600 seconds, default 30) runs out, the next action runs on the
+  same call.
+- **server: Recurring holidays in schedules.** A schedule's holiday
+  (`DateRange`) is now either a one-off date range (`OneOffHoliday`, which gains
+  an optional `name`) or a named holiday (`NamedHoliday`) that closes the
+  schedule on its actual date every year, picked from the US and Canadian
+  holidays in `HolidayKey`. A named holiday has no `start` or `end`, so code
+  that reads them should check `holiday` first.
+- **server: Voicemail defaults.** `voicemailSettings.retrieve()` and
+  `voicemailSettings.update()` (`VoicemailSettings`,
+  `VoicemailSettingsUpdateParams`, `VoicemailEmailSettings`) read and set the
+  voicemail email defaults for every user and shared voicemail box of the
+  platform or, with `dialstackAccount`, of one account. A user's or box's own
+  value still wins.
+- **server:** `accounts.create()` takes `send_onboarding_invite` to email the
+  owner their onboarding invitation as the account is created.
+- **Account currency.** A Canadian account can be priced and billed in CAD or
+  USD. `Account.currency` (`AccountCurrency`), `AccountPricing.currency`, and
+  on the **server** SDK `currency` on account create, say which. `EffectivePricing`
+  gains `currency`, `country` and `recovery_fees` (`RecoveryFees`), the
+  cost-recovery fees charged on top of the rates.
+- **Pricing in the onboarding portal and phone number ordering** is shown in
+  the account's currency. For a Canadian account each price includes its
+  cost-recovery fee, with the fee named beside it, and an account billed in USD
+  sees a note that its cost in Canadian dollars varies with the exchange rate.
+  The agreement screen lists pricing under Monthly and One-time headings, so the
+  `perMonthSuffix` and `oneTimeSuffix` locale strings are deprecated and empty
+  by default; a host that sets them still sees them appended.
+- **Amounts in the viewer's convention.** With no locale set by the host,
+  amounts are formatted for the region of the viewer's browser language rather
+  than always `en-US`, so CAD reads "$" to a Canadian and "CA$" to an American.
+  `formatMoney()`, `formatMinuteRate()` and `defaultMoneyLocale()` are exported.
+- **Phone diagnostic logs.** `Device.diagnostic_logs_until` says when a desk
+  phone or DECT base stops sending diagnostic logs; set it in a device update
+  (up to 30 days ahead) to start or renew them, or send `null` to end them.
+  `AccountConfig.diagnostic_logs_for_new_devices` has each new phone send them
+  for its first 7 days. Available in the browser and **server** SDKs.
+- **Device settings:** new `audio.hearing_assist`, `audio.voice_boost`
+  (`VoiceBoost`), `audio.ring_volume_min` and `features.ringtone`.
+  `deviceSettingsCatalog` lists them along with `display.backlight_level`, and
+  `deviceSettingValue()` converts an option string to the value the API takes.
+  `DeviceSettingsResource.support` (`DeviceSettingSupport`) says which phone
+  families and models apply each setting.
+- **webrtc: Do Not Disturb.** `phone.setDoNotDisturb({ enabled, scope })` turns
+  Do Not Disturb on or off for the user (`scope: 'user'`: none of their devices
+  ring, and presence shows it) or for this softphone only (`scope: 'device'`:
+  this phone turns calls away as busy while the user's other devices ring).
+  `phone.doNotDisturb` (`DoNotDisturbState`) holds both, and
+  `doNotDisturbChange` fires when either changes, from any device. The device
+  setting is saved per user in `storage`; on React Native, pass the saved value
+  back as the `deviceDoNotDisturb` option. Any call in the 2 hours after the user
+  dialed 911 still rings through either one, so an emergency service can call
+  back. `setPresence()`, which was never implemented, and
+  `SettablePresenceStatus` are deprecated in favour of `setDoNotDisturb()`.
+- **webrtc:** `setEmergencyAddress()` rejects with the new code
+  `emergency_address_limit` when the user already keeps the maximum number of
+  saved addresses; delete one with `deleteEmergencyAddress()` first.
+- **react/softphone: Change the emergency location.** Once a location is
+  confirmed, the softphone's emergency pill shows its street and lets the user
+  switch to another saved address, set a new one, or remove a saved address
+  other than the one in use.
+
+### Bug Fixes
+
+- When a newer event stream for the same user replaces this instance's, the
+  instance stops reconnecting instead of replacing it in turn. Remove all
+  listeners and add one again to reconnect.
+- **webrtc:** `listEmergencyAddresses()` returns every saved address in its
+  first page.
+
 ## [3.13.0](https://github.com/dialstack/dialstack-sdk/compare/v3.12.0...v3.13.0) (2026-11-30)
 
 ### Features
