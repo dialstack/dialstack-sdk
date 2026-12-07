@@ -188,7 +188,7 @@
     "canvas-confetti": "^1.9.4",
     "cmdk": "^1.1.1",
     "dagre": "^0.8.5",
-    "libphonenumber-js": "^1.13.17"
+    "libphonenumber-js": "^1.13.18"
   },
   "peerDependencies": {
     "@dialstack/sdk-js": ">=3.14.0 <4",
