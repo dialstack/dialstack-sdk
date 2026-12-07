@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 (`@dialstack/sdk-js`, `-react`, `-webrtc`, `-server`), which release together on
 their own line.
 
+## [0.7.0](https://github.com/dialstack/dialstack-sdk/compare/native-v0.6.0...native-v0.7.0) (2026-12-07)
+
+### Features
+
+- **Do Not Disturb.** `phone.setDoNotDisturb({ enabled, scope })` turns Do Not
+  Disturb on or off for the user (`scope: 'user'`: none of their devices ring,
+  and presence shows it) or for this phone only (`scope: 'device'`: this phone
+  turns calls away as busy while the user's other devices ring).
+  `phone.doNotDisturb` holds both, and `doNotDisturbChange` fires when either
+  changes, from any device. React Native keeps nothing across launches, so save
+  the device value from `doNotDisturbChange` and pass it back as the
+  `deviceDoNotDisturb` option to `createPhone()`. Any call in the 2 hours after
+  the user dialed 911 still rings through either one, so an emergency service
+  can call back. `setPresence()`, which was never implemented, is deprecated in
+  favour of `setDoNotDisturb()`.
+- **Change the emergency location.** Once a location is confirmed, the
+  softphone's emergency pill shows its street and lets the user switch to
+  another saved address, set a new one, or remove a saved address other than
+  the one in use.
+- `setEmergencyAddress()` rejects with the new code `emergency_address_limit`
+  when the user already keeps the maximum number of saved addresses; delete one
+  with `deleteEmergencyAddress()` first.
+
+### Bug Fixes
+
+- `listEmergencyAddresses()` returns every saved address in its first page.
+
 ## [0.6.0](https://github.com/dialstack/dialstack-sdk/compare/native-v0.5.0...native-v0.6.0) (2026-11-30)
 
 ### Features
