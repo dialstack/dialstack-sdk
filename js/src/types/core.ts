@@ -96,6 +96,7 @@ import type {
   Account,
   UpdateAccountRequest,
   Tos,
+  TosAcknowledgmentType,
   EffectivePricing,
   OnboardingUser,
   AdminUser,
@@ -628,9 +629,17 @@ export interface AccountTosResource {
   retrieve(options?: { expand?: string[] }): Promise<Tos>;
   /**
    * Record acceptance of the agreement at `version`. The variant is resolved
-   * server-side from the account's platform.
+   * server-side from the account's platform. Pass the types of the checkboxes
+   * the customer ticked in `acknowledgments`; the Canadian agreement is refused
+   * without all of them.
    */
-  accept(version: string): Promise<Tos>;
+  accept(version: string, options?: TosAcceptOptions): Promise<Tos>;
+}
+
+/** Options for {@link AccountTosResource.accept}. */
+export interface TosAcceptOptions {
+  /** The checkboxes the customer ticked, from the agreement's `acknowledgments`. */
+  acknowledgments?: TosAcknowledgmentType[];
 }
 
 export interface AccountEffectivePricingResource {

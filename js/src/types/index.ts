@@ -181,6 +181,8 @@ export type {
   AccountPricing,
   EffectivePricing,
   TosAcceptance,
+  TosAcknowledgment,
+  TosAcknowledgmentType,
   Tos,
   OnboardingUser,
   AdminUser,
@@ -206,6 +208,7 @@ export type {
   NamedResource,
   RoutingTarget,
   RoutingTargetType,
+  TosAcceptOptions,
 } from './core';
 export { ROUTING_TARGET_TYPE_ORDER } from './core';
 

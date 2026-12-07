@@ -19,6 +19,7 @@ import {
   isApiError,
   type Locale,
   type Tos,
+  type TosAcknowledgmentType,
   type AccountCountry,
   type AccountCurrency,
   type EffectivePricing,
@@ -127,6 +128,7 @@ const GATE_CSS = `
   letter-spacing: 0.04em;
   margin-bottom: 6px;
 }
+.ssa-affirmations { display: flex; flex-direction: column; gap: 12px; }
 .ssa-affirm { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; }
 .ssa-affirm input { margin-top: 3px; flex: 0 0 auto; }
 .ssa-actions { display: flex; align-items: center; gap: 16px; }
@@ -356,7 +358,21 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
   // The agreement shown/accepted is held locally so a stale-version (409)
   // response can refresh it in place before the user re-affirms.
   const [currentTos, setCurrentTos] = useState<Tos>(tos);
-  const [affirmed, setAffirmed] = useState(false);
+  // The checkboxes to tick, by type. An API that predates the list serves
+  // only `content`, which is then the one checkbox, and the acceptance names
+  // none, exactly as before the list existed.
+  const acknowledgments = currentTos.acknowledgments ?? [
+    { type: 'emergency_limitations' as const, text: currentTos.content },
+  ];
+  const [ticked, setTicked] = useState<ReadonlySet<TosAcknowledgmentType>>(new Set());
+  const affirmed = acknowledgments.every((ack) => ticked.has(ack.type));
+  const setTick = (type: TosAcknowledgmentType, on: boolean) =>
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(type);
+      else next.delete(type);
+      return next;
+    });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -393,15 +409,22 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
     try {
       // The agreement variant is resolved server-side from the platform; the
       // client only echoes back the version it rendered so the server can reject
-      // acceptance of stale text (409).
-      await dialstack.account.tos.accept(currentTos.version);
+      // acceptance of stale text (409), and the checkboxes ticked, which the
+      // server records and requires on agreements that need them.
+      if (currentTos.acknowledgments) {
+        await dialstack.account.tos.accept(currentTos.version, {
+          acknowledgments: currentTos.acknowledgments.map((ack) => ack.type),
+        });
+      } else {
+        await dialstack.account.tos.accept(currentTos.version);
+      }
       onAccepted();
     } catch (err) {
       if (isApiError(err) && err.status === 409) {
         // The agreement changed under us. Pull the current version so the user
         // reviews and affirms the latest text instead of re-posting the stale one.
         setError(ssa.errors.stale);
-        setAffirmed(false);
+        setTicked(new Set());
         try {
           const fresh = await dialstack.account.tos.retrieve({ expand: ['pricing'] });
           setCurrentTos(fresh);
@@ -495,15 +518,19 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
             </div>
           ) : (
             <>
-              <label className="ssa-affirm">
-                <input
-                  type="checkbox"
-                  checked={affirmed}
-                  disabled={submitting}
-                  onChange={(e) => setAffirmed(e.target.checked)}
-                />
-                <span>{currentTos.content}</span>
-              </label>
+              <div className="ssa-affirmations">
+                {acknowledgments.map((ack) => (
+                  <label className="ssa-affirm" key={ack.type}>
+                    <input
+                      type="checkbox"
+                      checked={ticked.has(ack.type)}
+                      disabled={submitting}
+                      onChange={(e) => setTick(ack.type, e.target.checked)}
+                    />
+                    <span>{ack.text}</span>
+                  </label>
+                ))}
+              </div>
 
               {error && (
                 <div className="form-error" role="alert">

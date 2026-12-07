@@ -363,6 +363,55 @@ describe('SsaAcceptanceGate — Canadian accounts', () => {
   });
 });
 
+// The Canadian agreement has two checkboxes, both required and both sent.
+describe('SsaAcceptanceGate — acknowledgments', () => {
+  const canadianAcks = [
+    { type: 'emergency_limitations' as const, text: 'I agree, including 9-1-1 limitations.' },
+    { type: 'english_version' as const, text: 'I approve the English version.' },
+  ];
+
+  it('shows every checkbox and keeps Accept disabled until all are ticked', async () => {
+    const { instance, onAccepted } = renderGate({
+      country: 'CA',
+      tos: { content: canadianAcks[0].text, acknowledgments: canadianAcks },
+    });
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes).toHaveLength(2);
+    expect(screen.getByText(canadianAcks[1].text)).toBeInTheDocument();
+
+    const button = screen.getByRole('button', { name: ssa.accept });
+    fireEvent.click(boxes[0]);
+    expect(button).toBeDisabled();
+    fireEvent.click(boxes[1]);
+    expect(button).toBeEnabled();
+    fireEvent.click(boxes[0]);
+    expect(button).toBeDisabled();
+    fireEvent.click(boxes[0]);
+
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version, {
+        acknowledgments: ['emergency_limitations', 'english_version'],
+      })
+    );
+    await waitFor(() => expect(onAccepted).toHaveBeenCalled());
+  });
+
+  it('sends the one US checkbox when the API lists it', async () => {
+    const { instance } = renderGate({
+      tos: { acknowledgments: [{ type: 'emergency_limitations', text: mockTos.content }] },
+    });
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: ssa.accept }));
+    await waitFor(() =>
+      expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version, {
+        acknowledgments: ['emergency_limitations'],
+      })
+    );
+  });
+});
+
 describe('SsaAcceptanceGate — deprecated pricing suffixes', () => {
   it('appends the suffixes a host still sets in its locale', () => {
     const locale = {

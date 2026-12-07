@@ -91,6 +91,7 @@ import type {
   NamedResource,
   RoutingTarget,
   RoutingTargetType,
+  TosAcceptOptions,
 } from '../types';
 
 // Re-exported for back-compat: these historically lived in this module.
@@ -2149,13 +2150,16 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
        * server snapshots the account's pricing and derives the capture method
        * from the session. Throws an {@link ApiError} on a stale version (409)
        * or when pricing has not been set (422) so callers can branch on
-       * `error.status`.
+       * `error.status`. Pass the checkboxes the customer ticked in
+       * `acknowledgments`; the Canadian agreement is refused (400) without all
+       * of them.
        */
-      accept: async (version: string): Promise<Tos> => {
+      accept: async (version: string, options?: TosAcceptOptions): Promise<Tos> => {
         const accountId = await this.getAccountId();
+        const acknowledgments = options?.acknowledgments;
         const response = await this.fetchApi(`/v1/accounts/${accountId}/tos`, {
           method: 'POST',
-          body: JSON.stringify({ version }),
+          body: JSON.stringify(acknowledgments ? { version, acknowledgments } : { version }),
         });
         if (!response.ok) {
           const { message, code, details } = await extractApiError(

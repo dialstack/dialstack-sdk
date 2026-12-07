@@ -1,4 +1,4 @@
-import type { DialStackInstanceImpl } from '../types/core';
+import type { DialStackInstanceImpl, TosAcceptOptions } from '../types/core';
 import type { AppearanceOptions, UpdateOptions } from '../types/appearance';
 import type { SearchAvailableNumbersOptions, NumberOrder } from '../types/phone-number-ordering';
 import type { DIDItem, PaginatedResponse } from '../types';
@@ -1044,10 +1044,13 @@ export function createMockInstance(
           const { pricing: _pricing, ...rest } = mockTos;
           return expandPricing ? { ...mockTos } : { ...rest };
         },
-        accept: async (version: string): Promise<Tos> => {
+        accept: async (version: string, acceptOptions?: TosAcceptOptions): Promise<Tos> => {
           await delay();
           mockTos.acceptance = {
             accepted_at: new Date().toISOString(),
+            ...(acceptOptions?.acknowledgments
+              ? { acknowledgments: acceptOptions.acknowledgments }
+              : {}),
             pricing: mockTos.pricing ?? {
               per_user_rate: null,
               per_did_rate: null,

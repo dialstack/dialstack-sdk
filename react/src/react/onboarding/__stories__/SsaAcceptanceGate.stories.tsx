@@ -41,6 +41,23 @@ const SSA_TOS: Tos = {
   pricing: SSA_PRICING,
 };
 
+// The Canadian agreement: two checkboxes, both required.
+const CANADA_EMERGENCY =
+  'I have read, understood, and agree to the Service Subscription Agreement, including its ' +
+  '9-1-1/E9-1-1 limitations, such as that 9-1-1 may not work during a power or internet outage.';
+const SSA_TOS_CANADA: Tos = {
+  ...SSA_TOS,
+  url: 'https://www.dialstack.ai/ssa_canada',
+  content: CANADA_EMERGENCY,
+  acknowledgments: [
+    { type: 'emergency_limitations', text: CANADA_EMERGENCY },
+    {
+      type: 'english_version',
+      text: 'I have read this agreement in English and expressly approve the English version.',
+    },
+  ],
+};
+
 type GateProps = React.ComponentProps<typeof SsaAcceptanceGate> & DecoratorArgs;
 
 const meta: Meta<GateProps> = {
@@ -69,7 +86,7 @@ export const Default: GateStory = {
  */
 export const CanadianAccountInCAD: GateStory = {
   args: {
-    tos: { ...SSA_TOS, service_setup_fee: 1900 },
+    tos: { ...SSA_TOS_CANADA, service_setup_fee: 1900 },
     effectivePricing: {
       ...SSA_EFFECTIVE_PRICING,
       currency: 'CAD',
@@ -86,6 +103,7 @@ export const CanadianAccountInCAD: GateStory = {
       canvas.getByText(`CA$2.00 + CA$0.65 ${ssa.emergencyFeeCanada}`)
     ).toBeInTheDocument();
     await expect(canvas.getByText('CA$19.00')).toBeInTheDocument();
+    await expect(canvas.getAllByRole('checkbox')).toHaveLength(2);
   },
 };
 
@@ -95,7 +113,7 @@ export const CanadianAccountInCAD: GateStory = {
  */
 export const CanadianAccountInUSD: GateStory = {
   args: {
-    tos: SSA_TOS,
+    tos: SSA_TOS_CANADA,
     effectivePricing: {
       ...SSA_EFFECTIVE_PRICING,
       currency: 'USD',

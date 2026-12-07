@@ -64,4 +64,10 @@ describe('account subscription-agreement variant types', () => {
     expect(variant).toBe('standard');
     expect(onboardingVariant).toBe('hipaa');
   });
+
+  it('includes the Canadian agreement on both surfaces', () => {
+    const variant: TosVariant = 'canada';
+    const onboardingVariant: OnboardingTosVariant = 'canada';
+    expect(variant).toBe(onboardingVariant);
+  });
 });

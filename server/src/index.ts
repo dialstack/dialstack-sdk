@@ -164,8 +164,27 @@ type EventCallback<T> = (event: T) => void;
 // API Types
 // ============================================================================
 
-/** The Service Subscription Agreement an account signs. */
-export type TosVariant = 'standard' | 'hipaa';
+/**
+ * The Service Subscription Agreement an account signs. `canada` is the
+ * Canadian agreement: every Canadian account is on it, and no US account can
+ * be.
+ */
+export type TosVariant = 'standard' | 'hipaa' | 'canada';
+
+/**
+ * A checkbox shown when accepting the agreement. `emergency_limitations` is
+ * agreeing to the agreement and its 9-1-1 limitations; every agreement has it.
+ * `english_version` is approving the English version; only the Canadian
+ * agreement has it.
+ */
+export type TosAcknowledgmentType = 'emergency_limitations' | 'english_version';
+
+/** A checkbox to show with the agreement: its type and its label. */
+export interface TosAcknowledgment {
+  type: TosAcknowledgmentType;
+  /** The checkbox label, to show exactly as given. */
+  text: string;
+}
 
 /** The country an account is in. */
 export type AccountCountry = 'US' | 'CA';
@@ -582,6 +601,8 @@ export interface TosAcceptance {
   user_agent?: string;
   /** The rates in force at the moment of consent. */
   pricing: AccountPricing;
+  /** The checkboxes the acceptance named. Absent when it named none. */
+  acknowledgments?: TosAcknowledgmentType[];
 }
 
 /**
@@ -599,9 +620,17 @@ export interface Tos {
   url: string;
   /**
    * Short affirmation the customer ticks to accept — the clickwrap checkbox
-   * label, including the 911/E911 acknowledgement.
+   * label, including the 911/E911 acknowledgement. The first of
+   * `acknowledgments`.
    */
   content: string;
+  /**
+   * Every checkbox the customer must tick before accepting, in order. US
+   * agreements have one, the Canadian agreement two. If you build your own
+   * signing screen, show them all and pass their types to `acceptTos`.
+   * Optional: an older API omits it, in which case show `content` alone.
+   */
+  acknowledgments?: TosAcknowledgment[];
   /** Full agreement text (HTML) to render as the body. */
   body: string;
   /** The current acceptance, or null if the account has not accepted. */
@@ -630,6 +659,12 @@ export interface TosAcceptParams {
    * only. Omit to accept the account's current agreement.
    */
   tos_variant?: TosVariant;
+  /**
+   * The checkboxes the customer ticked, from the agreement's
+   * `acknowledgments`. Required on the Canadian agreement, which is refused
+   * (400) unless every one is named; optional on the US agreements.
+   */
+  acknowledgments?: TosAcknowledgmentType[];
 }
 
 /**
@@ -4781,7 +4816,11 @@ export class DialStack {
      * Pass `tos_variant` to move the account onto a different agreement in
      * the same call. It is refused while a re-signature of the current
      * agreement is pending (409 `tos_resign_pending`) and when your platform
-     * is not cleared to offer that agreement (422).
+     * is not cleared to offer that agreement (422). A Canadian account's
+     * agreement is always `canada` and a US account's never is (400).
+     *
+     * Name the checkboxes the customer ticked in `acknowledgments`: the
+     * Canadian agreement is refused (400) without all of them.
      */
     acceptTos: (
       accountId: string,

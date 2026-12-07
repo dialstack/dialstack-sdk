@@ -182,8 +182,27 @@ export interface AccountConfig {
   customer_ordering_enabled?: boolean | null;
 }
 
-/** The Service Subscription Agreement an account signs. */
-export type TosVariant = 'standard' | 'hipaa';
+/**
+ * The Service Subscription Agreement an account signs. `canada` is the
+ * Canadian agreement: every Canadian account is on it, and no US account can
+ * be.
+ */
+export type TosVariant = 'standard' | 'hipaa' | 'canada';
+
+/**
+ * A checkbox shown when accepting the agreement. `emergency_limitations` is
+ * agreeing to the agreement and its 9-1-1 limitations; every agreement has it.
+ * `english_version` is approving the English version; only the Canadian
+ * agreement has it.
+ */
+export type TosAcknowledgmentType = 'emergency_limitations' | 'english_version';
+
+/** A checkbox to show with the agreement: its type and its label. */
+export interface TosAcknowledgment {
+  type: TosAcknowledgmentType;
+  /** The checkbox label, to show exactly as given. */
+  text: string;
+}
 
 /** The country an account is in. */
 export type AccountCountry = 'US' | 'CA';
@@ -397,6 +416,8 @@ export interface TosAcceptance {
    * screen displayed.
    */
   pricing: AccountPricing;
+  /** The checkboxes the acceptance named. Absent when it named none. */
+  acknowledgments?: TosAcknowledgmentType[];
 }
 
 /**
@@ -411,6 +432,13 @@ export interface Tos {
   url: string;
   /** The short affirmation to tick (the checkbox label, including the 911/E911 acknowledgement). */
   content: string;
+  /**
+   * Every checkbox the customer must tick before accepting, in order; the first
+   * is `content`. US agreements have one, the Canadian agreement two. Pass
+   * their types to `accept()`. Optional: an older API may omit it, in which
+   * case show `content` alone.
+   */
+  acknowledgments?: TosAcknowledgment[];
   /**
    * Full agreement text (HTML) to render as the agreement body. Optional: an
    * older API during a mixed-version deploy may omit it, so consumers must

@@ -122,6 +122,22 @@ describe('Account subscription agreement', () => {
     });
   });
 
+  describe('accounts.acceptTos with acknowledgments', () => {
+    it('sends the checkboxes the customer ticked', async () => {
+      mockJSON(agreement);
+
+      await dialstack.accounts.acceptTos('acct_123', {
+        version: '2026-11-17',
+        acknowledgments: ['emergency_limitations', 'english_version'],
+      });
+
+      expect(JSON.parse(requestInit().body ?? '{}')).toEqual({
+        version: '2026-11-17',
+        acknowledgments: ['emergency_limitations', 'english_version'],
+      });
+    });
+  });
+
   describe('accounts.acceptTos switching agreements', () => {
     it('sends tos_variant in the body', async () => {
       mockJSON(agreement);

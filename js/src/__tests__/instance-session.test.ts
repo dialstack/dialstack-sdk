@@ -260,6 +260,21 @@ describe('DialStackInstanceImplClass session behavior', () => {
       expect(result).toEqual(accepted);
     });
 
+    it('accept sends the acknowledged checkboxes when given', async () => {
+      const instance = await newInstance();
+      mockFetch.mockResolvedValueOnce(mockJsonResponse(tosDoc));
+
+      await instance.account.tos.accept('2026-11-17', {
+        acknowledgments: ['emergency_limitations', 'english_version'],
+      });
+
+      const [, options] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(JSON.parse(options.body as string)).toEqual({
+        version: '2026-11-17',
+        acknowledgments: ['emergency_limitations', 'english_version'],
+      });
+    });
+
     it('accept surfaces a 409 stale-version error with its status', async () => {
       const instance = await newInstance();
       mockFetch.mockResolvedValueOnce(
