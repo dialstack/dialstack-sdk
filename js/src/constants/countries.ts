@@ -1,3 +1,5 @@
+// A devDependency on purpose: rollup bundles it (see rollup.config.mjs).
+// eslint-disable-next-line import-x/no-extraneous-dependencies
 import { CA, US } from 'country-region-data';
 
 /**
@@ -48,6 +50,8 @@ export interface SupportedCountry {
    */
   portRequiresBillCopy: boolean;
 }
+
+/*! Region data from country-region-data, Copyright (c) 2022 Benjamin Keen, MIT License: see LICENSE in @dialstack/sdk-js */
 
 /**
  * A country's regions from the region data, as `[code, name]`, with our

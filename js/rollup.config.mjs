@@ -21,7 +21,9 @@ function cssRawPlugin() {
 }
 
 // Declared dependencies stay external so they land in the consumer's lockfile.
-// CSS is never external — see cssRawPlugin.
+// CSS is never external — see cssRawPlugin. country-region-data is a
+// devDependency so that it gets bundled: its ESM build has no `"type": "module"`,
+// so Node before 20.19/22.12 loads it as CommonJS and cannot find `US`.
 const names = Object.keys(pkg.dependencies ?? {});
 const external = (id) => {
   if (/\.css$/.test(id)) return false;

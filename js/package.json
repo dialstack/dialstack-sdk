@@ -73,10 +73,10 @@
     "prepublishOnly": "npm run clean && npm run build"
   },
   "dependencies": {
-    "country-region-data": "^4.1.0",
     "libphonenumber-js": "^1.13.18"
   },
   "devDependencies": {
+    "country-region-data": "^4.1.0",
     "rollup-plugin-dts": "^6.5.1"
   },
   "engines": {
