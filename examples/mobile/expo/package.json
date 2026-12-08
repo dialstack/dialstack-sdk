@@ -37,6 +37,10 @@
     "uuid@<11.1.1": "^11.1.1",
     "brace-expansion@<1.1.16": "^1.1.16",
     "brace-expansion@>=2.0.0 <2.1.2": "^2.1.2",
-    "brace-expansion@>=3.0.0 <5.0.8": "^5.0.8"
+    "brace-expansion@>=3.0.0 <5.0.8": "^5.0.8",
+    "glob": "^14.0.6",
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.11"
+    }
   }
 }
