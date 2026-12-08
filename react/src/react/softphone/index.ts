@@ -70,6 +70,7 @@ export {
   selectScreen,
   callPeerNumber,
   callPeerName,
+  callerVerificationBadge,
   formatCallDuration,
   formatDisplayNumber,
   stripToDialString,
@@ -90,4 +91,5 @@ export type {
   ResolvePeer,
   SoftphoneLayoutVariant,
   DirectoryContact,
+  CallerVerificationBadge,
 } from './hooks';

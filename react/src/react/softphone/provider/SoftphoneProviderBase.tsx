@@ -41,6 +41,7 @@ import {
   createPaginatedList,
   type Call,
   type CallEndReason,
+  type CallerVerification,
   type DialStackPhone,
   type EmergencyAddress,
   type ListResponse,
@@ -215,6 +216,8 @@ export interface SoftphoneCoreProps {
     callId: string;
     from: string;
     fromName: string | null;
+    /** The carrier's STIR/SHAKEN verdict on the caller; null when none was given. */
+    callerVerification: CallerVerification | null;
   }) => void;
   onCallStarted?: (event: { direction: 'inbound' | 'outbound'; peer: string }) => void;
   onCallEnded?: (event: { reason: CallEndReason }) => void;

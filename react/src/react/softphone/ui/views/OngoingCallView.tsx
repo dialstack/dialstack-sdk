@@ -4,6 +4,7 @@ import { ActionButton } from '../../../call-ui/ActionButton';
 import { ControlButton } from '../../../call-ui/ControlButton';
 import { ControlsSlot } from '../ControlsSlot';
 import { CallErrorChipView, type CallErrorChipViewProps } from './CallErrorChipView';
+import { CallerVerificationBadgeView } from './CallerVerificationBadgeView';
 import { PeerAvatar, PeerRow } from '../../../call-ui/PeerAvatar';
 import { DialPanelView } from './DialPanelView';
 import { KeypadView } from './KeypadView';
@@ -223,7 +224,10 @@ export const OngoingCallView: React.FC<OngoingCallViewProps> = ({
         ) : (
           <div className="ds-peer">
             {roomy && !inKeypadMode && <PeerAvatar avatar={peer.avatar} />}
-            <div className="ds-peer-name">{peer.name}</div>
+            <div className="ds-peer-name">
+              {peer.name}
+              <CallerVerificationBadgeView verification={peer.verification} t={t} />
+            </div>
             {peer.number && <div className="ds-peer-number">{peer.number}</div>}
             <div className="ds-callstate">
               {inKeypadMode ? (

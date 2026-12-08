@@ -146,6 +146,23 @@ export interface PeerDisplay {
   name: string;
   number: string | null;
   avatar?: { initials?: string; uri?: string };
+  /** The caller ID check's badge, when there is one to show (see `callerVerificationBadge`). */
+  verification?: CallerVerificationBadge;
+}
+
+/**
+ * The badge an inbound caller's carrier check earns: `verified` only when the
+ * signature passed at attestation A, the one level at which the originating
+ * carrier vouches for the number; `failed` when the signature did not check out.
+ * Anything else (B, C, unsigned, no verdict) shows nothing, as on a desk phone.
+ */
+export type CallerVerificationBadge = 'verified' | 'failed';
+
+export function callerVerificationBadge(call: Call): CallerVerificationBadge | undefined {
+  const v = call.direction === 'inbound' ? call.callerVerification : null;
+  if (v?.status === 'passed' && v.attestation === 'A') return 'verified';
+  if (v?.status === 'failed') return 'failed';
+  return undefined;
 }
 
 export function peerDisplay(
@@ -165,6 +182,7 @@ export function peerDisplay(
     name,
     number: name !== number && number ? number : null,
     avatar: info?.avatar,
+    verification: callerVerificationBadge(call),
   };
 }
 

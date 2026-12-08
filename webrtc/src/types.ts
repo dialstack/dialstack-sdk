@@ -3,6 +3,24 @@ import type { Ringback } from './ringback.js';
 import type { AppResumeSubscribe, SignalingSocketFactory } from './transport.js';
 
 export type CallState = 'trying' | 'ringing' | 'active' | 'held' | 'ended';
+/**
+ * The caller's carrier's STIR/SHAKEN verdict on an inbound call from the public
+ * phone network.
+ *
+ * `status` is `passed` when the caller ID's signature checked out, `failed` when
+ * it did not, and `unverified` when the call carried no signature. `attestation`
+ * is the originating carrier's level on a pass: `A` means it vouches that the
+ * caller may use the number, `B` and `C` that it knows less. It is null when
+ * the carrier did not say, and always null unless `status` is `passed`.
+ *
+ * A pass says the number was not spoofed, not who is speaking: don't treat it as
+ * authentication of the person.
+ */
+export interface CallerVerification {
+  status: 'passed' | 'failed' | 'unverified' | (string & {});
+  attestation: 'A' | 'B' | 'C' | null;
+}
+
 export type CallDirection = 'inbound' | 'outbound';
 export type CallEndReason = 'hangup' | 'no-answer' | 'busy' | 'failed' | 'transferred' | 'rejected';
 export type RejectReason = 'busy' | 'decline';
@@ -488,6 +506,8 @@ export type ServerMessage =
       to: string;
       // Present when the call may ring through device Do Not Disturb.
       do_not_disturb_bypass?: { reason: 'emergency_callback_window' | (string & {}) };
+      // Present on a call from the public phone network whose carrier gave a verdict.
+      caller_verification?: CallerVerification;
     }
   | { type: 'call.answered'; call_id: string; answered_at?: string }
   | { type: 'call.ended'; call_id: string; reason: CallEndReason; duration_seconds: number | null }
@@ -501,6 +521,7 @@ export type ServerMessage =
       to: string;
       direction: CallDirection;
       answered_at: string;
+      caller_verification?: CallerVerification;
     }
   | { type: 'call.held'; call_id: string; held_by: HeldBy }
   | { type: 'call.resumed'; call_id: string }

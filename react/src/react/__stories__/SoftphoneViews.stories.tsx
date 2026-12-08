@@ -405,6 +405,8 @@ const AllCells: React.FC = () => (
       {incoming({ name: 'Bartholomew Featherstonehaugh-Cholmondeley', avatar: { initials: 'BF' } })}
     </Cell>
     <Cell label="incoming · compact">{incoming({ compact: true })}</Cell>
+    <Cell label="incoming · verified caller">{incoming({ verification: 'verified' })}</Cell>
+    <Cell label="incoming · caller id failed">{incoming({ verification: 'failed' })}</Cell>
 
     <Cell label="outgoing · ringing">
       {ongoing({
@@ -417,6 +419,9 @@ const AllCells: React.FC = () => (
     <Cell label="in call">{ongoing()}</Cell>
     <Cell label="in call · photo avatar">
       {ongoing({ peer: { ...PEER, name: 'Maya Rivera', avatar: PHOTO } })}
+    </Cell>
+    <Cell label="in call · verified caller">
+      {ongoing({ peer: { ...PEER, verification: 'verified' } })}
     </Cell>
     <Cell label="in call · muted">{ongoing({ isMuted: true })}</Cell>
     <Cell label="in call · held">

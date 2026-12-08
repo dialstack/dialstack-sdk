@@ -1285,6 +1285,12 @@ export interface CallLog {
    */
   remote_number: string | RemoteNumber | null;
   /**
+   * Caller ID verification (STIR/SHAKEN) of the caller's number on an inbound
+   * call from the public phone network. Null on other calls, and when no
+   * verification result was available.
+   */
+  caller_verification: CallerVerification | null;
+  /**
    * Another call belonging to the same conversation, as a call id; null when
    * this call stands alone.
    *
@@ -1386,6 +1392,27 @@ export type CallParty =
       /** A party that can't be named. */
       type: 'unknown';
     };
+
+/**
+ * Whether a caller's number passed caller ID verification (STIR/SHAKEN). It
+ * is about the number, not the person: attestation `A` means the caller's
+ * carrier vouches that the caller may use the number. Use it to decide how
+ * much more to ask a caller, never as proof of identity.
+ */
+export interface CallerVerification {
+  /**
+   * `passed`: the signature verified. `failed`: a signature was present but
+   * did not verify. `unverified`: there was no signature to check.
+   */
+  status: 'passed' | 'failed' | 'unverified';
+  /**
+   * How strongly the caller's carrier vouches for the number, set only on
+   * `passed`: `A` it knows the caller and that they may use the number, `B` it
+   * knows the caller only, `C` it only passed the call on. Null when the
+   * carrier reported no level.
+   */
+  attestation: 'A' | 'B' | 'C' | null;
+}
 
 export type CallExpand = 'did' | 'remote_number';
 
@@ -3651,6 +3678,12 @@ export interface ParkedCall {
    */
   from_label: string;
   /**
+   * Caller ID verification of the parked caller's number, as on a call log.
+   * `null` when the parked party did not call in from the public phone network,
+   * or when no verification result was received.
+   */
+  caller_verification: CallerVerification | null;
+  /**
    * `'parked'` while the caller waits, `'ringing_back'` once the park has timed
    * out and the parker's phones are being called. Both are occupied states — the
    * caller stays on hold throughout — so `'ringing_back'` is not a slot that has
@@ -3914,6 +3947,8 @@ export interface WebhookEvent {
   from_number: string;
   from_name: string | null;
   to_number: string;
+  /** Caller ID verification of the caller's number; null when unavailable. */
+  caller_verification: CallerVerification | null;
 }
 
 export type QueueCallLifecycleEventType =
@@ -3932,6 +3967,8 @@ export interface QueueCallLifecycleEvent {
   from_number: string;
   from_name: string | null;
   to_number: string;
+  /** Caller ID verification of the caller's number; null when unavailable. */
+  caller_verification: CallerVerification | null;
   position_at_admit?: number;
   wait_seconds?: number;
 }

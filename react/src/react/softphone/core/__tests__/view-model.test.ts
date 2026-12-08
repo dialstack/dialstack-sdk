@@ -9,6 +9,7 @@ import {
   selectLayout,
   callPeerNumber,
   callPeerName,
+  callerVerificationBadge,
   peerDisplay,
   isRoomyLayout,
   formatCallDuration,
@@ -252,6 +253,44 @@ describe('callPeerNumber / callPeerName', () => {
     const outbound = fakeCall({ direction: 'outbound', to: '+15553334444', fromName: 'ignored' });
     expect(callPeerNumber(outbound)).toBe('+15553334444');
     expect(callPeerName(outbound)).toBeNull();
+  });
+});
+
+describe('callerVerificationBadge', () => {
+  const inbound = (callerVerification: Call['callerVerification']) =>
+    fakeCall({ direction: 'inbound', callerVerification });
+
+  it('marks only an A-attested pass as verified, like a desk phone', () => {
+    expect(callerVerificationBadge(inbound({ status: 'passed', attestation: 'A' }))).toBe(
+      'verified'
+    );
+    expect(
+      callerVerificationBadge(inbound({ status: 'passed', attestation: 'B' }))
+    ).toBeUndefined();
+    expect(
+      callerVerificationBadge(inbound({ status: 'passed', attestation: 'C' }))
+    ).toBeUndefined();
+    expect(
+      callerVerificationBadge(inbound({ status: 'passed', attestation: null }))
+    ).toBeUndefined();
+  });
+
+  it('flags a failed check and shows nothing without a verdict', () => {
+    expect(callerVerificationBadge(inbound({ status: 'failed', attestation: null }))).toBe(
+      'failed'
+    );
+    expect(
+      callerVerificationBadge(inbound({ status: 'unverified', attestation: null }))
+    ).toBeUndefined();
+    expect(callerVerificationBadge(inbound(null))).toBeUndefined();
+  });
+
+  it('never badges an outbound call', () => {
+    const outbound = fakeCall({
+      direction: 'outbound',
+      callerVerification: { status: 'passed', attestation: 'A' },
+    });
+    expect(callerVerificationBadge(outbound)).toBeUndefined();
   });
 });
 

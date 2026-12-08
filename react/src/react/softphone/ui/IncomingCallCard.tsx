@@ -22,7 +22,7 @@ export const IncomingCallCard: React.FC<{
   compact?: boolean;
 }> = ({ call, compact = false }) => {
   const { answerCall, actions, t, displayNumber, peerInfo, peerName } = useSoftphone();
-  const { name, number, avatar } = peerDisplay(
+  const { name, number, avatar, verification } = peerDisplay(
     call,
     peerInfo(call),
     displayNumber,
@@ -35,6 +35,7 @@ export const IncomingCallCard: React.FC<{
       name={name}
       number={number}
       avatar={avatar}
+      verification={verification}
       compact={compact}
       onAnswer={() => answerCall(call)}
       onDecline={() => actions.callActionsFor(call).reject()}

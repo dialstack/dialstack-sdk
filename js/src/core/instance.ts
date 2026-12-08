@@ -2746,6 +2746,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
           from_number: rawData.from_number,
           from_name: rawData.from_name ?? null,
           to_number: rawData.to_number,
+          caller_verification: rawData.caller_verification ?? null,
           timestamp: new Date(rawData.timestamp),
         };
         if (rawData.user_id) {
@@ -2764,6 +2765,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
           from_number: rawData.from_number,
           from_name: rawData.from_name ?? null,
           to_number: rawData.to_number,
+          caller_verification: rawData.caller_verification ?? null,
           ringing_at: new Date(rawData.ringing_at),
           timestamp: new Date(rawData.timestamp),
         };

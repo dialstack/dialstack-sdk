@@ -32,6 +32,7 @@ export {
   selectLayout,
   callPeerNumber,
   callPeerName,
+  callerVerificationBadge,
   peerDisplay,
   isRoomyLayout,
   HOST_MIN_WIDTH,
@@ -78,6 +79,7 @@ export type {
   PeerInfo,
   ResolvePeer,
   PeerDisplay,
+  CallerVerificationBadge,
   SoftphoneLayoutVariant,
   DirectoryContact,
   DirectoryContactGroup,
@@ -134,6 +136,7 @@ export type {
   Call,
   CallState,
   CallEndReason,
+  CallerVerification,
   // Needed by the native provider's `existingPhone` prop: with a native call
   // surface a call can exist before any phone does, so the host may construct
   // the phone outside React and hand it in.

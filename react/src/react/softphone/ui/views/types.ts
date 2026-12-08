@@ -1,5 +1,6 @@
 import type { Locale } from '@dialstack/sdk-js';
 import type { PeerAvatarData } from '../../../call-ui/PeerAvatar';
+import type { CallerVerificationBadge } from '../../core/view-model';
 
 export interface SoftphoneViewChrome {
   scope?: string;
@@ -13,6 +14,8 @@ export interface PeerSummary {
   number?: string | null;
   /** The host's avatar from `resolvePeer`, drawn above the name. */
   avatar?: PeerAvatarData;
+  /** The caller ID check's badge, drawn after the name. */
+  verification?: CallerVerificationBadge;
 }
 
 export type OverlayPanel = 'keypad' | 'transfer' | 'devices' | 'addcall' | null;

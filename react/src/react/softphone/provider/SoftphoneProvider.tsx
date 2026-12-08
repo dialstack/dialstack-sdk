@@ -36,7 +36,12 @@ import {
   type DialStackInstance,
   type FormattingOptions,
 } from '@dialstack/sdk-js/pure';
-import type { Call, CallEndReason, DialStackPhone } from '@dialstack/sdk-webrtc';
+import type {
+  Call,
+  CallEndReason,
+  CallerVerification,
+  DialStackPhone,
+} from '@dialstack/sdk-webrtc';
 
 export type { SoftphoneConnectionState };
 
@@ -109,6 +114,8 @@ export interface SoftphoneProviderProps {
     callId: string;
     from: string;
     fromName: string | null;
+    /** The carrier's STIR/SHAKEN verdict on the caller; null when none was given. */
+    callerVerification: CallerVerification | null;
   }) => void;
 
   /** Fired when a call (in or out) becomes the foreground call. */

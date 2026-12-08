@@ -14,7 +14,7 @@ import type {
 } from './appearance';
 import type { PhoneNumberOrderingElement } from './phone-number-ordering';
 import type { PhoneNumbersElement } from './phone-numbers';
-import type { LoaderStart, LoadError } from './callbacks';
+import type { CallerVerification, LoaderStart, LoadError } from './callbacks';
 import type { DialStackInstanceImpl } from './core';
 import type {
   AIAgentExtensionAvailabilityResult,
@@ -632,6 +632,12 @@ export interface CallLog {
    * check for the latter before rendering the name beside the number.
    */
   from_label: string | null;
+  /**
+   * Whether the caller's number passed caller ID verification (STIR/SHAKEN) on
+   * its way in. Set on inbound calls from the phone network that carried a
+   * verdict; null otherwise.
+   */
+  caller_verification?: CallerVerification | null;
   /**
    * Destination number/extension. While a call is live it is present when the
    * destination is known at call start (outbound and internal extension-to-

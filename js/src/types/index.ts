@@ -34,6 +34,7 @@ export type {
   VoicemailsCallbacks,
   CallLogsCallbacks,
   // Real-time call events
+  CallerVerification,
   IncomingCallEvent,
   RingingCallEvent,
   CallEventType,

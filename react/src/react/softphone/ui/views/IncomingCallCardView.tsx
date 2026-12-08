@@ -3,6 +3,7 @@ import { ActionButton } from '../../../call-ui/ActionButton';
 import { ControlsSlot } from '../ControlsSlot';
 import { PeerAvatar } from '../../../call-ui/PeerAvatar';
 import { useRoomyHost } from './useRoomyHost';
+import { CallerVerificationBadgeView } from './CallerVerificationBadgeView';
 import type { PeerSummary, SoftphoneViewChrome } from './types';
 
 export interface IncomingCallCardViewProps extends Pick<SoftphoneViewChrome, 't'> {
@@ -10,6 +11,7 @@ export interface IncomingCallCardViewProps extends Pick<SoftphoneViewChrome, 't'
   number?: string | null;
   /** The host's avatar from `resolvePeer`, on the full card only: the compact one has no room. */
   avatar?: PeerSummary['avatar'];
+  verification?: PeerSummary['verification'];
   compact?: boolean;
   onAnswer: () => void;
   onDecline: () => void;
@@ -19,6 +21,7 @@ export const IncomingCallCardView: React.FC<IncomingCallCardViewProps> = ({
   name,
   number = null,
   avatar,
+  verification,
   compact = false,
   onAnswer,
   onDecline,
@@ -29,7 +32,10 @@ export const IncomingCallCardView: React.FC<IncomingCallCardViewProps> = ({
     <div ref={ref} className={`ds-incoming-card ${compact ? 'ds-incoming-card-compact' : ''}`}>
       <div className="ds-peer ds-incoming-card-info">
         {!compact && roomy && <PeerAvatar avatar={avatar} />}
-        <div className="ds-peer-name">{name}</div>
+        <div className="ds-peer-name">
+          {name}
+          <CallerVerificationBadgeView verification={verification} t={t} />
+        </div>
         {number && <div className="ds-peer-number">{number}</div>}
         <div className="ds-callstate">
           <div className="ds-incoming-label">{t('incomingCall')}</div>

@@ -277,6 +277,13 @@ ${actionButtonRules(scope)}
     .${scope} .ds-peer { text-align: center; display: flex; flex-direction: column; gap: 4px; }
     .${scope} .ds-peer-name { font-size: clamp(22px, 6vw, 28px); font-weight: 600; word-break: break-word; }
     .${scope} .ds-peer-number { font-size: 15px; color: var(--dsd-text-secondary); }
+    .${scope} .ds-caller-verification {
+      display: inline-flex; vertical-align: middle; margin-left: 6px;
+      width: 0.75em; height: 0.75em;
+    }
+    .${scope} .ds-caller-verification svg { width: 100%; height: 100%; }
+    .${scope} .ds-caller-verification-verified { color: var(--dsd-success); }
+    .${scope} .ds-caller-verification-failed { color: var(--dsd-danger); }
 ${peerAvatarRules(scope)}
     .${scope} .ds-callstate { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px; }
     .${scope} .ds-callstate-text { font-size: 14px; color: var(--dsd-text-secondary); }

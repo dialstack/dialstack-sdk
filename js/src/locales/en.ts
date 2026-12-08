@@ -37,6 +37,9 @@ export const en = {
     micPermissionError: 'Microphone access is required — allow it and try again',
     dismiss: 'Dismiss',
     unknownCaller: 'Unknown',
+    // Badges beside an inbound caller's name, from the carrier's caller ID check.
+    callerVerified: 'Verified caller',
+    callerVerificationFailed: 'Caller ID failed verification',
     incomingCall: 'Incoming call',
     answer: 'Answer',
     decline: 'Decline',

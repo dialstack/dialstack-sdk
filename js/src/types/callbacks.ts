@@ -56,6 +56,21 @@ export interface CallLogsCallbacks extends CommonComponentCallbacks {
 // ============================================================================
 
 /**
+ * Whether a caller's number passed caller ID verification (STIR/SHAKEN). It
+ * is about the number, not the person: attestation `A` means the caller's
+ * carrier vouches that the caller may use the number.
+ */
+export interface CallerVerification {
+  /**
+   * `passed`: the signature verified. `failed`: a signature was present but
+   * did not verify. `unverified`: there was no signature to check.
+   */
+  status: 'passed' | 'failed' | 'unverified';
+  /** Carrier attestation level on a pass (`A`, `B` or `C`); null otherwise. */
+  attestation: 'A' | 'B' | 'C' | null;
+}
+
+/**
  * Event fired when a call starts ringing
  */
 export interface IncomingCallEvent {
@@ -65,6 +80,8 @@ export interface IncomingCallEvent {
   from_name: string | null;
   /** Called phone number (DID) */
   to_number: string;
+  /** Caller ID verification of the caller's number; null when unavailable */
+  caller_verification: CallerVerification | null;
   /**
    * User the call is routed to. Set only when the DID targets a single user
    * directly; omitted for ring groups, voice apps, dial plans, and other
@@ -96,6 +113,8 @@ export interface RingingCallEvent {
   from_name: string | null;
   /** Called phone number */
   to_number: string;
+  /** Caller ID verification of the caller's number; null when unavailable */
+  caller_verification: CallerVerification | null;
   /** When the user started being rung */
   ringing_at: Date;
   /** When the event was sent */

@@ -29,6 +29,7 @@ import {
   supportsConference,
   type Call,
   type CallEndReason,
+  type CallerVerification,
   type DialStackPhone,
   type PhoneError,
 } from '@dialstack/sdk-webrtc';
@@ -38,7 +39,12 @@ import { createActionThrottle, throttleFor } from './actionThrottle';
 
 export interface UseCallsOptions {
   /** Fired when an inbound call arrives and becomes the foreground call. */
-  onIncomingCall?: (e: { callId: string; from: string; fromName: string | null }) => void;
+  onIncomingCall?: (e: {
+    callId: string;
+    from: string;
+    fromName: string | null;
+    callerVerification: CallerVerification | null;
+  }) => void;
 
   /** Fired when a call (in or out) becomes the foreground call. */
   onCallStarted?: (e: { direction: 'inbound' | 'outbound'; peer: string }) => void;
@@ -1016,6 +1022,7 @@ export function useCalls(
           callId: call.id,
           from: call.from,
           fromName: call.fromName,
+          callerVerification: call.callerVerification,
         });
       }
       wireCall(call);

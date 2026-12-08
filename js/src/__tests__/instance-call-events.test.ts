@@ -37,6 +37,7 @@ describe('DialStackInstanceImplClass call events', () => {
           from_number: '+14155551234',
           from_name: null,
           to_number: '+14155559876',
+          caller_verification: { status: 'passed', attestation: 'A' },
           ringing_at: '2026-10-23T12:00:00Z',
           timestamp: '2026-10-23T12:00:00Z',
         })
@@ -49,10 +50,45 @@ describe('DialStackInstanceImplClass call events', () => {
       from_number: '+14155551234',
       from_name: null,
       to_number: '+14155559876',
+      caller_verification: { status: 'passed', attestation: 'A' },
       ringing_at: new Date('2026-10-23T12:00:00Z'),
       timestamp: new Date('2026-10-23T12:00:00Z'),
     });
     instance.off('call.ringing', handler);
+  });
+
+  it('emits call.incoming with the caller verification, null when absent', async () => {
+    const instance = await newInstance();
+    const handler = jest.fn();
+    instance.on('call.incoming', handler);
+
+    feed(
+      instance,
+      'event: call.incoming\ndata: ' +
+        JSON.stringify({
+          from_number: '+14155551234',
+          from_name: 'John Smith',
+          to_number: '+14155559876',
+          caller_verification: { status: 'failed', attestation: null },
+          timestamp: '2026-10-23T12:00:00Z',
+        })
+    );
+    feed(
+      instance,
+      'event: call.incoming\ndata: ' +
+        JSON.stringify({
+          from_number: '+14155551234',
+          to_number: '+14155559876',
+          timestamp: '2026-10-23T12:00:00Z',
+        })
+    );
+
+    expect(handler.mock.calls[0][0].caller_verification).toEqual({
+      status: 'failed',
+      attestation: null,
+    });
+    expect(handler.mock.calls[1][0].caller_verification).toBeNull();
+    instance.off('call.incoming', handler);
   });
 
   it('does not deliver call.ringing to call.incoming handlers', async () => {

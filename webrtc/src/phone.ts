@@ -1899,6 +1899,7 @@ export class DialStackPhone {
       direction: 'inbound',
       from: msg.from,
       fromName: msg.from_name,
+      callerVerification: msg.caller_verification ?? null,
       to: msg.to,
       initialState: 'ringing',
       transport: this.transport!,

@@ -28,6 +28,7 @@ import {
   type SoftphoneConnectionState,
   type Call,
   type CallEndReason,
+  type CallerVerification,
   type DialStackPhone,
   type EmergencyAddressInput,
   type PlatformStorage,
@@ -156,6 +157,8 @@ export interface SoftphoneProviderProps {
     callId: string;
     from: string;
     fromName: string | null;
+    /** The carrier's STIR/SHAKEN verdict on the caller; null when none was given. */
+    callerVerification: CallerVerification | null;
   }) => void;
   onCallStarted?: (event: { direction: 'inbound' | 'outbound'; peer: string }) => void;
   onCallEnded?: (event: { reason: CallEndReason }) => void;
