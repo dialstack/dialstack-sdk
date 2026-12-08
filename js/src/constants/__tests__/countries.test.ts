@@ -33,10 +33,10 @@ describe('supported countries', () => {
     expect(us?.searchableRegions).toHaveLength(51);
   });
 
-  it('checks US ZIP codes, ZIP+4 included', () => {
+  it('checks US ZIP codes, five digits only', () => {
     const zip = supportedCountry('US')?.postalCode;
     expect(zip?.test('10001')).toBe(true);
-    expect(zip?.test('10001-1234')).toBe(true);
+    expect(zip?.test('10001-1234')).toBe(false);
     expect(zip?.test('1000')).toBe(false);
   });
 

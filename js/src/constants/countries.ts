@@ -27,7 +27,11 @@ export interface SupportedCountry {
   postalCodeKind: 'zip' | 'postalCode';
   /** A postal code to show as an example. */
   postalCodeExample: string;
-  /** The postal code's format, any case, with or without spaces; absent accepts any. */
+  /**
+   * The postal code's format, in the form a port order takes it: any case,
+   * with or without spaces. A US ZIP code is five digits, as the carrier
+   * rejects a port whose ZIP code carries the +4. Absent accepts any.
+   */
   postalCode?: RegExp;
   /** A port names the reseller the customer pays: the country's carriers require it. */
   requiresLosingReseller: boolean;
@@ -97,7 +101,7 @@ export const SUPPORTED_COUNTRIES: readonly SupportedCountry[] = [
     regionKind: 'state',
     postalCodeKind: 'zip',
     postalCodeExample: '10001',
-    postalCode: /^\d{5}(?:[ -]?\d{4})?$/,
+    postalCode: /^\d{5}$/,
     requiresLosingReseller: false,
     carrierRecord: 'csr',
     portRequiresBillCopy: true,
