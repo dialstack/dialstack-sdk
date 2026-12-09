@@ -1685,6 +1685,8 @@ export interface ListenerCreateParams {
   url: string;
   /** Defaults to `both`, delivered as separate tagged messages. */
   channel?: ListenerChannel;
+  /** Sent as `Authorization: Bearer` on the WebSocket upgrade. Write-only: never returned. */
+  stream_auth_token?: string;
 }
 
 export interface ListenerListParams {
@@ -3892,6 +3894,8 @@ export interface AttachAction {
   type: 'attach';
   /** Secure WebSocket URL to stream to. Must use `wss://`. Used as given, query string included. */
   url: string;
+  /** Sent as `Authorization: Bearer` on the WebSocket upgrade. Write-only: never returned. */
+  stream_auth_token?: string;
 }
 
 export interface TransferAction {
@@ -6858,6 +6862,13 @@ export class DialStack {
       const timestamp = parseInt(timestampPart.substring(2), 10);
       const expectedSignature = signaturePart.substring(3);
 
+      if (!Number.isFinite(timestamp)) {
+        throw new DialStackError('Invalid signature format', {
+          statusCode: 400,
+          type: 'invalid_request_error',
+        });
+      }
+
       // Check timestamp tolerance
       const now = Math.floor(Date.now() / 1000);
       if (Math.abs(now - timestamp) > tolerance) {
@@ -6875,7 +6886,14 @@ export class DialStack {
         .digest('hex');
 
       // Constant-time comparison
-      if (!crypto.timingSafeEqual(Buffer.from(computedSignature), Buffer.from(expectedSignature))) {
+      // timingSafeEqual throws a RangeError on unequal lengths, which would
+      // escape a caller's `instanceof DialStackError` catch.
+      const computedBuf = Buffer.from(computedSignature);
+      const expectedBuf = Buffer.from(expectedSignature);
+      if (
+        computedBuf.length !== expectedBuf.length ||
+        !crypto.timingSafeEqual(computedBuf, expectedBuf)
+      ) {
         throw new DialStackError('Webhook signature verification failed', {
           statusCode: 400,
           type: 'invalid_request_error',
