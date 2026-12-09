@@ -58,9 +58,10 @@ describe('CallLogs status of a refused call', () => {
         aCall('a', 'minute_cap'),
         aCall('b', 'invalid_caller_id'),
         aCall('c', 'blocklist'),
+        aCall('e', 'outbound_call_limit'),
         aCall('d', null),
       ])
-    ).toEqual(['Blocked', 'Blocked', 'Blocked', 'Failed']);
+    ).toEqual(['Blocked', 'Blocked', 'Blocked', 'Blocked', 'Failed']);
   });
 
   it('reads Blocked for a reason it does not know yet', async () => {

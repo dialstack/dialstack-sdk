@@ -298,7 +298,7 @@ export interface CallListParams extends SentimentFilters {
 export type CallStatus = 'completed' | 'no-answer' | 'busy' | 'failed' | 'voicemail' | 'blocked';
 
 /**
- * Why an inbound call was refused before it rang.
+ * Why a call was refused before it rang.
  *
  * - `blocklist`: the caller is on the account's blocked numbers.
  * - `invalid_caller_id`: a call to a toll-free number with a missing or
@@ -308,9 +308,16 @@ export type CallStatus = 'completed' | 'no-answer' | 'busy' | 'failed' | 'voicem
  * - `call_cap`: the account's toll-free numbers had as many calls up at once
  *   as its toll-free call cap allows.
  * - `minute_cap`: the account reached its toll-free minute cap for the month.
+ * - `outbound_call_limit`: the account's outbound call limit refused a call it
+ *   placed: too many outbound calls up at once, or started too fast.
  */
 export type CallBlockedReason =
-  'blocklist' | 'invalid_caller_id' | 'caller_limit' | 'call_cap' | 'minute_cap';
+  | 'blocklist'
+  | 'invalid_caller_id'
+  | 'caller_limit'
+  | 'call_cap'
+  | 'minute_cap'
+  | 'outbound_call_limit';
 
 /**
  * Query parameters for `calls.summary`. The same filters as `calls.list`, so a
