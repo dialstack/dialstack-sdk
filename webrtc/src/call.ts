@@ -21,6 +21,7 @@ import type {
   CallEndReason,
   CallerVerification,
   CallState,
+  DoNotDisturbBypass,
   HeldBy,
   RejectReason,
   ServerMessage,
@@ -112,6 +113,8 @@ export interface CallInit {
   fromName: string | null;
   // Inbound only; null when the carrier gave no verdict.
   callerVerification?: CallerVerification | null;
+  // Inbound only; null when the server marked no bypass.
+  doNotDisturbBypass?: DoNotDisturbBypass | null;
   to: string;
   initialState: CallState;
   transport: Transport;
@@ -178,6 +181,12 @@ export class Call {
   readonly fromName: string | null;
   /** The carrier's STIR/SHAKEN verdict on an inbound caller; null when none was given. */
   readonly callerVerification: CallerVerification | null;
+  /**
+   * Set on an inbound call DialStack lets ring through device Do Not Disturb,
+   * whether or not Do Not Disturb is on; `reason` says why. Null on every other
+   * call, including outbound and restored ones.
+   */
+  readonly doNotDisturbBypass: DoNotDisturbBypass | null;
   readonly to: string;
   state: CallState;
   isMuted = false;
@@ -316,6 +325,7 @@ export class Call {
     this.from = init.from;
     this.fromName = init.fromName;
     this.callerVerification = init.callerVerification ?? null;
+    this.doNotDisturbBypass = init.doNotDisturbBypass ?? null;
     this.to = init.to;
     this.state = init.initialState;
     this.transport = init.transport;

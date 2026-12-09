@@ -1900,6 +1900,7 @@ export class DialStackPhone {
       from: msg.from,
       fromName: msg.from_name,
       callerVerification: msg.caller_verification ?? null,
+      doNotDisturbBypass: msg.do_not_disturb_bypass ?? null,
       to: msg.to,
       initialState: 'ringing',
       transport: this.transport!,

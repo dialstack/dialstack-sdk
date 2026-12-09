@@ -466,7 +466,22 @@ describe('a call DialStack lets through device Do Not Disturb', () => {
     ws.deliver({ ...incomingCall, do_not_disturb_bypass: { reason: 'emergency_callback_window' } });
 
     expect(incoming).toHaveBeenCalledTimes(1);
+    expect(incoming.mock.calls[0][0].doNotDisturbBypass).toEqual({
+      reason: 'emergency_callback_window',
+    });
     expect(ws.allOf('call.reject')).toEqual([]);
+    phone.disconnect();
+  });
+
+  it('reports no bypass on an unmarked call', async () => {
+    const phone = newPhone();
+    const incoming = jest.fn();
+    phone.on('incoming', incoming);
+    const ws = await connect(phone);
+
+    ws.deliver(incomingCall);
+
+    expect(incoming.mock.calls[0][0].doNotDisturbBypass).toBeNull();
     phone.disconnect();
   });
 

@@ -21,6 +21,17 @@ export interface CallerVerification {
   attestation: 'A' | 'B' | 'C' | null;
 }
 
+/**
+ * Why DialStack lets an incoming call ring through device Do Not Disturb.
+ *
+ * `reason` is `emergency_callback_window` when the user dialed an emergency
+ * number in the last two hours, so the emergency service can call back. More
+ * values may be added.
+ */
+export interface DoNotDisturbBypass {
+  reason: 'emergency_callback_window' | (string & {});
+}
+
 export type CallDirection = 'inbound' | 'outbound';
 export type CallEndReason = 'hangup' | 'no-answer' | 'busy' | 'failed' | 'transferred' | 'rejected';
 export type RejectReason = 'busy' | 'decline';
@@ -505,7 +516,7 @@ export type ServerMessage =
       from_name: string | null;
       to: string;
       // Present when the call may ring through device Do Not Disturb.
-      do_not_disturb_bypass?: { reason: 'emergency_callback_window' | (string & {}) };
+      do_not_disturb_bypass?: DoNotDisturbBypass;
       // Present on a call from the public phone network whose carrier gave a verdict.
       caller_verification?: CallerVerification;
     }

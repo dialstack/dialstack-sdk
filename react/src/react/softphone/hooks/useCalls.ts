@@ -31,6 +31,7 @@ import {
   type CallEndReason,
   type CallerVerification,
   type DialStackPhone,
+  type DoNotDisturbBypass,
   type PhoneError,
 } from '@dialstack/sdk-webrtc';
 import type { SoftphoneConnectionState } from './usePhone';
@@ -44,6 +45,7 @@ export interface UseCallsOptions {
     from: string;
     fromName: string | null;
     callerVerification: CallerVerification | null;
+    doNotDisturbBypass: DoNotDisturbBypass | null;
   }) => void;
 
   /** Fired when a call (in or out) becomes the foreground call. */
@@ -1023,6 +1025,7 @@ export function useCalls(
           from: call.from,
           fromName: call.fromName,
           callerVerification: call.callerVerification,
+          doNotDisturbBypass: call.doNotDisturbBypass,
         });
       }
       wireCall(call);

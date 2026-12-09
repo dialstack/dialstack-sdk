@@ -43,6 +43,7 @@ import {
   type CallEndReason,
   type CallerVerification,
   type DialStackPhone,
+  type DoNotDisturbBypass,
   type EmergencyAddress,
   type ListResponse,
   type PlatformStorage,
@@ -218,6 +219,8 @@ export interface SoftphoneCoreProps {
     fromName: string | null;
     /** The carrier's STIR/SHAKEN verdict on the caller; null when none was given. */
     callerVerification: CallerVerification | null;
+    /** Why the call may ring through device Do Not Disturb; null when no bypass applies. */
+    doNotDisturbBypass: DoNotDisturbBypass | null;
   }) => void;
   onCallStarted?: (event: { direction: 'inbound' | 'outbound'; peer: string }) => void;
   onCallEnded?: (event: { reason: CallEndReason }) => void;

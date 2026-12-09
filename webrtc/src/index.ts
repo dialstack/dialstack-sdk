@@ -23,6 +23,7 @@ export type {
   CallDirection,
   CallEndReason,
   CallerVerification,
+  DoNotDisturbBypass,
   RejectReason,
   HeldBy,
   PresenceStatus,

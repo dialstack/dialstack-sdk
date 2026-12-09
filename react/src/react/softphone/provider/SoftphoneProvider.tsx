@@ -41,6 +41,7 @@ import type {
   CallEndReason,
   CallerVerification,
   DialStackPhone,
+  DoNotDisturbBypass,
 } from '@dialstack/sdk-webrtc';
 
 export type { SoftphoneConnectionState };
@@ -116,6 +117,8 @@ export interface SoftphoneProviderProps {
     fromName: string | null;
     /** The carrier's STIR/SHAKEN verdict on the caller; null when none was given. */
     callerVerification: CallerVerification | null;
+    /** Why the call may ring through device Do Not Disturb; null when no bypass applies. */
+    doNotDisturbBypass: DoNotDisturbBypass | null;
   }) => void;
 
   /** Fired when a call (in or out) becomes the foreground call. */
