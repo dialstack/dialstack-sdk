@@ -729,7 +729,7 @@ export interface AddressesResource {
 export interface DialStackInstance {
   /**
    * Whether this instance is operating on live data, from the publishable key's
-   * prefix. `pk_test_` keys reach sandbox and demo accounts, which are never
+   * prefix. `pk_test_` keys reach sandbox accounts, which are never
    * billed; `pk_live_` keys reach live accounts only, which the API enforces.
    */
   readonly livemode: boolean;

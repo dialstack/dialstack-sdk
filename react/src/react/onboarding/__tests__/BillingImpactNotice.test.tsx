@@ -32,7 +32,7 @@ describe('onboarding BillingImpactNotice', () => {
   });
 
   it('says a sandbox account is not billed rather than quoting a price', async () => {
-    // A test-mode key only ever reaches sandbox or demo accounts, so the notice
+    // A test-mode key only ever reaches sandbox accounts, so the notice
     // is certain without reading the account.
     await renderWithOnboarding(<BillingImpactNotice resource="userSeat" count={1} />, {
       instanceOverrides: { livemode: false },

@@ -75,7 +75,7 @@ describe('OnboardingPortal SSA gating', () => {
     await expectGate();
   });
 
-  it('skips the gate when acceptance is not required (sandbox/demo accounts)', async () => {
+  it('skips the gate when acceptance is not required (sandbox accounts)', async () => {
     renderPortal(accountWith('not_required'));
     await expectPortal();
   });

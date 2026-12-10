@@ -47,7 +47,7 @@ export const BillingImpactNotice: React.FC<BillingImpactNoticeProps> = ({
   if (count <= 0) return null;
 
   const body = () => {
-    // A sandbox or demo account never bills. Known from the publishable key's
+    // A sandbox account never bills. Known from the publishable key's
     // prefix, so this needs no request and cannot be wrong about a live account.
     if (!dialstack.livemode) return copy.notBilled;
 

@@ -59,7 +59,7 @@ export const AccountRatesCard: React.FC = () => {
 
   const body = () => {
     // Billability comes from the key's livemode, not a fetched account mode: a
-    // test-mode key only ever reaches sandbox and demo accounts, so this needs no
+    // test-mode key only ever reaches sandbox accounts, so this needs no
     // request and cannot be wrong about a live one. Same signal the point-of-action
     // notice uses. Checked first, so an account that is never billed is not told
     // its rates are unavailable.

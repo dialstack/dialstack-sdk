@@ -147,7 +147,7 @@ export const OnboardingPortal: React.FC<OnboardingPortalProps> = (props) => {
   // entire portal (no sidebar, no exit) until the agreement is accepted. Shown
   // even when onboarding is otherwise complete, so it can't be routed around.
   //
-  // Accounts the server marks `not_required` (non-live: sandbox/demo — they
+  // Accounts the server marks `not_required` (non-live sandbox accounts: they
   // have no carrier access, so there is nothing to consent to) are never
   // prompted and skip the gate entirely, including the fail-closed load-error
   // screen. The check is server-authoritative and deliberately exact: a

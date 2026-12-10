@@ -1825,7 +1825,7 @@ export class PhoneNumberOrderingComponent extends BaseComponent {
   /**
    * What ordering these numbers does to the account's bill, stated before the
    * order is placed. Three shapes, in order of how much we can honestly say:
-   * nothing bills at all (sandbox/demo), a real agreed rate (quote it), or an
+   * nothing bills at all (sandbox), a real agreed rate (quote it), or an
    * unset rate (name the billable status without inventing a price, because the rate
    * columns store "never agreed" as 0, and the billing run silently falls back
    * to a catalog default we must not present as the customer's price).
@@ -1854,7 +1854,7 @@ export class PhoneNumberOrderingComponent extends BaseComponent {
       </div>
     `;
 
-    // A sandbox or demo account never bills. Known locally from the key prefix,
+    // A sandbox account never bills. Known locally from the key prefix,
     // so this branch needs no request and cannot be wrong about a live account.
     if (!this.instance?.livemode) {
       return line(null, this.t(key('notBilled')));

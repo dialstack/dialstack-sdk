@@ -126,8 +126,8 @@ describe('onboarding AccountRatesCard', () => {
   });
 
   it('quotes no price for an account that is never billed', async () => {
-    // A test-mode key only ever reaches sandbox and demo accounts, so one case
-    // covers both: the card never sees the mode itself.
+    // A test-mode key only ever reaches sandbox accounts, so this case
+    // needs no account mode: the card never sees it.
     await renderWithOnboarding(<AccountRatesCard />, {
       pricing: IN_FORCE,
       instanceOverrides: { livemode: false },

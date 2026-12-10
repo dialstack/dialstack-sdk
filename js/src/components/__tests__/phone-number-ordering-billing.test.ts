@@ -46,7 +46,7 @@ interface BillingContext {
   pricing?: EffectivePricing | null;
   /** The account's country, as effective pricing reports it; defaults to US. */
   country?: 'US' | 'CA';
-  /** Defaults to live; false exercises the sandbox/demo wording. */
+  /** Defaults to live; false exercises the sandbox wording. */
   livemode?: boolean;
   /** The search results, all selected on the confirm step. Defaults to AVAILABLE. */
   available?: AvailablePhoneNumber[];
@@ -175,7 +175,7 @@ describe('PhoneNumberOrdering billing disclosure', () => {
   });
 
   it('states that a sandbox account is not billed instead of quoting a price', async () => {
-    // A test-mode key only ever reaches sandbox or demo accounts, so this needs
+    // A test-mode key only ever reaches sandbox accounts, so this needs
     // no account read to be certain.
     const el = await confirmStep({ pricing: effectivePricing(500), livemode: false });
 

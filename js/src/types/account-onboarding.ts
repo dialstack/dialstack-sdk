@@ -248,7 +248,7 @@ export interface Account {
   tos_variant?: TosVariant;
   /**
    * Subscription-agreement coverage. `not_required` — a non-live
-   * (sandbox/demo) account, never prompted to accept. `unsigned` — acceptance
+   * (sandbox) account, never prompted to accept. `unsigned` — acceptance
    * is owed (none recorded, the recorded one is for a superseded version, or a
    * re-signature has been requested — see `tos_resign_by`). `signed` — the
    * current agreement is accepted with nothing outstanding.
