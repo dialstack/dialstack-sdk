@@ -85,7 +85,7 @@ export const deviceSettingsCatalog: readonly DeviceSettingDefinition[] = [
   {
     path: 'abstractions.features.ringtone',
     kind: 'integer',
-    options: ['1', '2', '3', '4'],
+    options: Array.from({ length: 10 }, (_, i) => String(i + 1)),
     labelKey: 'ringtone',
   },
   {

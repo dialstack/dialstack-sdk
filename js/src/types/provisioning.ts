@@ -270,7 +270,7 @@ export interface FeatureSettings {
    */
   directory_enabled?: boolean;
   /**
-   * One of the phone's built-in ringtones, 1 to 4. Each phone brand plays its
+   * One of the phone's built-in ringtones, 1 to 10. Each phone brand plays its
    * own sound for each number.
    */
   ringtone?: number;
