@@ -19,7 +19,7 @@
 
 import type { SupportedCountryCode } from '../constants/countries';
 
-export const PORTING_HOLIDAYS_VERIFIED_THROUGH_YEAR = 2026;
+export const PORTING_HOLIDAYS_VERIFIED_THROUGH_YEAR = 2027;
 
 type Holidays = Map<string, string>;
 
@@ -106,6 +106,13 @@ function holidays(year: number, country: SupportedCountryCode): Holidays {
   const thanksgiving = nthWeekday(year, 10, 4, 4);
   add(out, thanksgiving, us('Thanksgiving Day'));
   add(out, addDays(thanksgiving, 1), us('Day after Thanksgiving'));
+  if (utc(year, 11, 25).getUTCDay() === 6) {
+    // The carrier moves both days back (2027: December 23 and 24), and lists
+    // the Monday after as a limited day with no country tag.
+    add(out, utc(year, 11, 23), 'Christmas Eve (observed)');
+    add(out, utc(year, 11, 24), 'Christmas Day (observed)');
+    add(out, utc(year, 11, 27), 'Christmas Day (continued)');
+  }
   add(out, utc(year, 11, 24), 'Christmas Eve');
   addFixed(out, utc(year, 11, 25), 'Christmas Day', US_OBSERVED);
 
