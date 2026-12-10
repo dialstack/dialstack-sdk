@@ -60,6 +60,11 @@ class FakeRTCPeerConnection {
   getSenders(): unknown[] {
     return [];
   }
+  addTrack(): void {}
+  async createOffer() {
+    return { type: 'offer', sdp: 'offer-sdp' };
+  }
+  async setLocalDescription(): Promise<void> {}
   close(): void {}
 }
 
@@ -403,5 +408,49 @@ describe('blind transfer', () => {
     const holdReq = ws.lastOf('call.hold')!.req_id!;
     ws.deliver({ type: 'error', code: 'invalid_message', message: 'no', req_id: holdReq });
     expect(errors.map((e) => e.code)).toEqual(['invalid_message']);
+  });
+});
+
+describe('the call an outbound call was started from', () => {
+  let navigatorDescriptor: PropertyDescriptor | undefined;
+  beforeEach(() => {
+    navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { mediaDevices: { getUserMedia: async () => new FakeMediaStream() } },
+      configurable: true,
+    });
+  });
+  afterEach(() => {
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+  });
+
+  async function placed(ws: FakeWebSocket, frame: string, placing: Promise<Call>, id: string) {
+    await drain();
+    ws.deliver({ type: 'call.trying', call_id: id, req_id: ws.lastOf(frame)!.req_id });
+    return placing;
+  }
+
+  it('is the call being transferred on an attended-transfer consult', async () => {
+    const { phone, ws, call } = await connectedPhoneWithCall();
+
+    const consult = await placed(
+      ws,
+      'call.transfer.attended',
+      call.attendedTransfer('105'),
+      'call_consult'
+    );
+
+    expect(consult.relatedCall).toBe('call_1');
+    expect(call.relatedCall).toBeNull();
+    phone.disconnect();
+  });
+
+  it('is null on a plain outbound call', async () => {
+    const { phone, ws } = await connectedPhoneWithCall();
+
+    const out = await placed(ws, 'call.create', phone.call('+15550001111'), 'call_out');
+
+    expect(out.relatedCall).toBeNull();
+    phone.disconnect();
   });
 });

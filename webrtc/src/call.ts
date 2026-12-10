@@ -115,6 +115,8 @@ export interface CallInit {
   callerVerification?: CallerVerification | null;
   // Inbound only; null when the server marked no bypass.
   doNotDisturbBypass?: DoNotDisturbBypass | null;
+  // Consult leg only: the id of the call it was started from.
+  relatedCall?: string | null;
   to: string;
   initialState: CallState;
   transport: Transport;
@@ -187,6 +189,11 @@ export class Call {
    * call, including outbound and restored ones.
    */
   readonly doNotDisturbBypass: DoNotDisturbBypass | null;
+  /**
+   * On the consult call that `attendedTransfer()` resolves with, the id of the
+   * call `attendedTransfer()` was called on. Null on every other call.
+   */
+  readonly relatedCall: string | null;
   readonly to: string;
   state: CallState;
   isMuted = false;
@@ -326,6 +333,7 @@ export class Call {
     this.fromName = init.fromName;
     this.callerVerification = init.callerVerification ?? null;
     this.doNotDisturbBypass = init.doNotDisturbBypass ?? null;
+    this.relatedCall = init.relatedCall ?? null;
     this.to = init.to;
     this.state = init.initialState;
     this.transport = init.transport;

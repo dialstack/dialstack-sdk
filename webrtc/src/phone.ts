@@ -905,7 +905,7 @@ export class DialStackPhone {
 
   call(destination: string): Promise<Call> {
     const reqId = this.nextReqId();
-    return this.placeOutbound(destination, reqId, (offerSdp) => {
+    return this.placeOutbound(destination, reqId, null, (offerSdp) => {
       this.transport!.send({
         type: 'call.create',
         req_id: reqId,
@@ -923,7 +923,7 @@ export class DialStackPhone {
   // outbound call.
   private startConsult(parent: Call, destination: string): Promise<Call> {
     const reqId = this.nextReqId();
-    return this.placeOutbound(destination, reqId, (offerSdp) => {
+    return this.placeOutbound(destination, reqId, parent.id, (offerSdp) => {
       this.transport!.send({
         type: 'call.transfer.attended',
         req_id: reqId,
@@ -938,6 +938,7 @@ export class DialStackPhone {
   private async placeOutbound(
     destination: string,
     reqId: string,
+    relatedCall: string | null,
     sendCreate: (offerSdp: string) => void
   ): Promise<Call> {
     if (!this.transport || !this.isConnected) {
@@ -956,6 +957,7 @@ export class DialStackPhone {
       direction: 'outbound',
       from: '',
       fromName: null,
+      relatedCall,
       to: destination,
       initialState: 'trying',
       transport: this.transport,

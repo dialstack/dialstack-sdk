@@ -56,6 +56,7 @@ export class MockCall extends Emitter {
   remoteMediaStream: MediaStream =
     typeof MediaStream !== 'undefined' ? new MediaStream() : ({} as MediaStream);
   consult: MockCall | null = null;
+  relatedCall: string | null = null;
 
   // Mirror Call.isConnected / isHeld so the UI's isCallActive gate and the
   // multi-call layout resolve exactly as they do against a real Call.
@@ -112,6 +113,7 @@ export class MockCall extends Emitter {
     this.state = 'held';
     this.emit('held', 'local');
     const consult = new MockCall(`consult-${destination}`, 'outbound', '', null, destination);
+    consult.relatedCall = this.id;
     this.consult = consult;
     // The consult target picks up shortly after, so the consult leg goes active
     // (the in-call controls render against it) and Complete becomes enabled —
