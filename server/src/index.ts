@@ -1373,10 +1373,10 @@ export type CallState = 'initiated' | 'ringing' | 'connected' | 'ended';
 /**
  * One side of a call in progress. `type` says what kind of party it is, and
  * only the field named after it is present, as on `call.answered`'s
- * `answered_by`. More types may be added: treat a type you don't recognize as
+ * `answered_by`, beside `hold`. More types may be added: treat a type you don't recognize as
  * `unknown`.
  */
-export type CallParty =
+export type CallParty = (
   | {
       /** One of the account's users. */
       type: 'user';
@@ -1398,7 +1398,29 @@ export type CallParty =
   | {
       /** A party that can't be named. */
       type: 'unknown';
-    };
+    }
+) & {
+  /**
+   * The party's hold while it is on hold, or null when it is not. Always null
+   * for a party in `ringing`.
+   */
+  hold: CallPartyHold | null;
+};
+
+/**
+ * What holds a party: `api` is a hold placed with
+ * `POST /v1/calls/{call_id}/hold`, `phone` the other side's phone pressing
+ * hold. `POST /v1/calls/{call_id}/unhold` does not end a `phone` hold; only
+ * that phone's resume does. More sources may be added: treat one you don't
+ * recognize as held, with no resume.
+ */
+export type CallHoldSource = 'api' | 'phone';
+
+/** A party's hold on a call in progress. */
+export interface CallPartyHold {
+  /** What holds the party. */
+  source: CallHoldSource;
+}
 
 /**
  * Whether a caller's number passed caller ID verification (STIR/SHAKEN). It

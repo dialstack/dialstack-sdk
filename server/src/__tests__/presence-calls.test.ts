@@ -21,8 +21,16 @@ describe('calls in progress on presence', () => {
     ({
       object: 'call',
       id,
-      caller: { type: 'user' as const, user: 'user_01h2xcejqtf2nbrexx3vqjhp42' },
-      callee: ended ? null : { type: 'phone_number' as const, phone_number: '+14155550100' },
+      caller: ended
+        ? null
+        : {
+            type: 'user' as const,
+            user: 'user_01h2xcejqtf2nbrexx3vqjhp42',
+            hold: { source: 'phone' as const },
+          },
+      callee: ended
+        ? null
+        : { type: 'phone_number' as const, phone_number: '+14155550100', hold: null },
       state: ended ? 'ended' : 'connected',
       ringing: [],
       ended_at: ended ? '2026-12-01T10:00:00Z' : null,
