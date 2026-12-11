@@ -81,7 +81,7 @@ export class DeviceHealthComponent extends PollingCard {
   }
 
   private async loadUserNames(): Promise<void> {
-    const users = await this.instance?.users.list({ limit: 100 }).catch(() => []);
+    const users = await this.instance?.users.list().catch(() => []);
     for (const u of users ?? []) this.userNames.set(u.id, u.name || u.email || '');
   }
 

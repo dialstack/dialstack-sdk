@@ -390,8 +390,8 @@ export class VoicemailsComponent extends BaseComponent {
   private async loadMailboxNames(): Promise<void> {
     if (!this.instance) return;
     const [users, boxes] = await Promise.all([
-      this.instance.users.list({ limit: 100, expand: ['extensions'] }).catch(() => []),
-      this.instance.sharedVoicemailBoxes.list({ limit: 100 }).catch(() => []),
+      this.instance.users.list({ expand: ['extensions'] }).catch(() => []),
+      this.instance.sharedVoicemailBoxes.list().catch(() => []),
     ]);
     for (const u of users) {
       const ext = (u as { extensions?: { data?: Array<{ number?: string }> } }).extensions

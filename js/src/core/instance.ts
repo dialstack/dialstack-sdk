@@ -26,7 +26,6 @@ import type {
   VoicemailSummaryParams,
   VoicemailTranscript,
   Extension,
-  ExtensionListResponse,
   SearchAvailableNumbersOptions,
   AvailablePhoneNumber,
   NumberOrder,
@@ -117,6 +116,21 @@ import type {
   HardwareShippingQuote,
   UpdateHardwareOrderRequest,
 } from '../types/hardware-orders';
+
+function listParams(options?: { limit?: number; expand?: string[] }): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set('limit', String(options?.limit || 100));
+  for (const e of options?.expand ?? []) params.append('expand[]', e);
+  return params;
+}
+
+function toNamedResource(r: Record<string, unknown>): NamedResource {
+  return {
+    id: r.id as string,
+    name: r.name as string,
+    extension_number: (r.extensions as { data?: Array<{ number?: string }> })?.data?.[0]?.number,
+  };
+}
 
 /**
  * Error thrown by SDK API calls, carrying the HTTP status code.
@@ -1249,14 +1263,14 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
   };
 
   audioClips = {
-    list: async (): Promise<NamedResource[]> => {
-      const response = await this.fetchApi('/v1/audio_clips');
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list audio clips: ${response.status} ${errorText}`);
-      }
-      const data = await response.json();
-      return (data.data ?? []).map((r: NamedResource) => ({ id: r.id, name: r.name }));
+    list: async (options?: { limit?: number }): Promise<NamedResource[]> => {
+      const items = await this.listAll<NamedResource>(
+        '/v1/audio_clips',
+        listParams(options),
+        'audio clips',
+        options?.limit
+      );
+      return items.map((r) => ({ id: r.id, name: r.name }));
     },
   };
 
@@ -1270,23 +1284,13 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     list: async (options?: { limit?: number; expand?: string[] }): Promise<NamedResource[]> => {
-      const params = new URLSearchParams();
-      if (options?.limit) params.set('limit', String(options.limit));
-      for (const e of options?.expand ?? []) params.append('expand[]', e);
-      const queryString = params.toString();
-      const path = queryString ? `/v1/dialplans?${queryString}` : '/v1/dialplans';
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list dial plans: ${response.status} ${errorText}`);
-      }
-      const data = await response.json();
-      return (data.data ?? []).map((r: Record<string, unknown>) => ({
-        id: r.id as string,
-        name: r.name as string,
-        extension_number: (r.extensions as { data?: Array<{ number?: string }> })?.data?.[0]
-          ?.number,
-      }));
+      const items = await this.listAll<Record<string, unknown>>(
+        '/v1/dialplans',
+        listParams(options),
+        'dial plans',
+        options?.limit
+      );
+      return items.map(toNamedResource);
     },
     create: async (data: Record<string, unknown>): Promise<DialPlanData> => {
       const response = await this.fetchApi('/v1/dialplans', {
@@ -1325,102 +1329,60 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return { id: data.id, name: data.name };
     },
     list: async (options?: { limit?: number }): Promise<NamedResource[]> => {
-      const params = new URLSearchParams();
-      if (options?.limit) params.set('limit', String(options.limit));
-      const queryString = params.toString();
-      const path = queryString ? `/v1/schedules?${queryString}` : '/v1/schedules';
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list schedules: ${response.status} ${errorText}`);
-      }
-      const data = await response.json();
-      return (data.data ?? []).map((r: NamedResource) => ({ id: r.id, name: r.name }));
+      const items = await this.listAll<NamedResource>(
+        '/v1/schedules',
+        listParams(options),
+        'schedules',
+        options?.limit
+      );
+      return items.map((r) => ({ id: r.id, name: r.name }));
     },
   };
 
   ringGroups = {
     list: async (options?: { limit?: number; expand?: string[] }): Promise<NamedResource[]> => {
-      const params = new URLSearchParams();
-      if (options?.limit) params.set('limit', String(options.limit));
-      for (const e of options?.expand ?? []) params.append('expand[]', e);
-      const queryString = params.toString();
-      const path = queryString ? `/v1/ring_groups?${queryString}` : '/v1/ring_groups';
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list ring groups: ${response.status} ${errorText}`);
-      }
-      const data = await response.json();
-      return (data.data ?? []).map((r: Record<string, unknown>) => ({
-        id: r.id as string,
-        name: r.name as string,
-        extension_number: (r.extensions as { data?: Array<{ number?: string }> })?.data?.[0]
-          ?.number,
-      }));
+      const items = await this.listAll<Record<string, unknown>>(
+        '/v1/ring_groups',
+        listParams(options),
+        'ring groups',
+        options?.limit
+      );
+      return items.map(toNamedResource);
     },
   };
 
   queues = {
     list: async (options?: { limit?: number; expand?: string[] }): Promise<NamedResource[]> => {
-      const params = new URLSearchParams();
-      if (options?.limit) params.set('limit', String(options.limit));
-      for (const e of options?.expand ?? []) params.append('expand[]', e);
-      const queryString = params.toString();
-      const path = queryString ? `/v1/queues?${queryString}` : '/v1/queues';
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list queues: ${response.status} ${errorText}`);
-      }
-      const data = await response.json();
-      return (data.data ?? []).map((r: Record<string, unknown>) => ({
-        id: r.id as string,
-        name: r.name as string,
-        extension_number: (r.extensions as { data?: Array<{ number?: string }> })?.data?.[0]
-          ?.number,
-      }));
+      const items = await this.listAll<Record<string, unknown>>(
+        '/v1/queues',
+        listParams(options),
+        'queues',
+        options?.limit
+      );
+      return items.map(toNamedResource);
     },
   };
 
   voiceApps = {
     list: async (options?: { limit?: number; expand?: string[] }): Promise<NamedResource[]> => {
-      const params = new URLSearchParams();
-      if (options?.limit) params.set('limit', String(options.limit));
-      for (const e of options?.expand ?? []) params.append('expand[]', e);
-      const queryString = params.toString();
-      const path = queryString ? `/v1/voice-apps?${queryString}` : '/v1/voice-apps';
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list voice apps: ${response.status} ${errorText}`);
-      }
-      const data = await response.json();
-      return (data.data ?? []).map((r: Record<string, unknown>) => ({
-        id: r.id as string,
-        name: r.name as string,
-        extension_number: (r.extensions as { data?: Array<{ number?: string }> })?.data?.[0]
-          ?.number,
-      }));
+      const items = await this.listAll<Record<string, unknown>>(
+        '/v1/voice-apps',
+        listParams(options),
+        'voice apps',
+        options?.limit
+      );
+      return items.map(toNamedResource);
     },
   };
 
   aiAgents = {
     list: async (options?: { limit?: number }): Promise<AIAgent[]> => {
-      const params = new URLSearchParams();
-      if (options?.limit) params.set('limit', String(options.limit));
-      const queryString = params.toString();
-      const path = queryString ? `/v1/ai-agents?${queryString}` : '/v1/ai-agents';
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new ApiError(
-          `Failed to list AI agents: ${response.status} ${errorText}`,
-          response.status
-        );
-      }
-      const data = await response.json();
-      return (data.data ?? []) as AIAgent[];
+      return this.listAll<AIAgent>(
+        '/v1/ai-agents',
+        listParams(options),
+        'AI agents',
+        options?.limit
+      );
     },
     retrieve: async (aiAgentId: string): Promise<AIAgent> => {
       const response = await this.fetchApi(`/v1/ai-agents/${aiAgentId}`);
@@ -1452,40 +1414,21 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
 
   sharedVoicemailBoxes = {
     list: async (options?: { limit?: number }): Promise<NamedResource[]> => {
-      const params = new URLSearchParams();
-      if (options?.limit) params.set('limit', String(options.limit));
-      const queryString = params.toString();
-      const path = queryString
-        ? `/v1/shared_voicemail_boxes?${queryString}`
-        : '/v1/shared_voicemail_boxes';
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list shared voicemail boxes: ${response.status} ${errorText}`);
-      }
-      const data = await response.json();
-      return (data.data ?? []).map((r: NamedResource) => ({ id: r.id, name: r.name }));
+      const items = await this.listAll<NamedResource>(
+        '/v1/shared_voicemail_boxes',
+        listParams(options),
+        'shared voicemail boxes',
+        options?.limit
+      );
+      return items.map((r) => ({ id: r.id, name: r.name }));
     },
   };
 
   extensions = {
     list: async (options?: { target?: string; limit?: number }): Promise<Extension[]> => {
-      const params = new URLSearchParams();
-      params.set('limit', String(options?.limit ?? 100));
-      if (options?.target) {
-        params.set('target', options.target);
-      }
-
-      const path = `/v1/extensions?${params.toString()}`;
-
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list extensions: ${response.status} ${errorText}`);
-      }
-
-      const data: ExtensionListResponse = await response.json();
-      return data.data ?? [];
+      const params = listParams(options);
+      if (options?.target) params.set('target', options.target);
+      return this.listAll<Extension>('/v1/extensions', params, 'extensions', options?.limit);
     },
     create: async (request: CreateExtensionRequest): Promise<Extension> => {
       const response = await this.fetchApi('/v1/extensions', {
@@ -2210,20 +2153,12 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     list: async (options?: { limit?: number; expand?: string[] }): Promise<OnboardingUser[]> => {
-      const params = new URLSearchParams();
-      params.set('limit', String(options?.limit ?? 100));
-      for (const e of options?.expand ?? []) params.append('expand[]', e);
-
-      const path = `/v1/users?${params.toString()}`;
-
-      const response = await this.fetchApi(path);
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list users: ${response.status} ${errorText}`);
-      }
-
-      const data = await response.json();
-      return data.data ?? [];
+      return this.listAll<OnboardingUser>(
+        '/v1/users',
+        listParams(options),
+        'users',
+        options?.limit
+      );
     },
     del: async (userId: string): Promise<void> => {
       const response = await this.fetchApi(`/v1/users/${userId}`, {
@@ -2260,14 +2195,12 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     list: async (): Promise<OnboardingLocation[]> => {
-      const response = await this.fetchApi('/v1/locations?limit=100');
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Failed to list locations: ${response.status} ${errorText}`);
-      }
-
-      const data = await response.json();
-      return data.data ?? [];
+      return this.listAll<OnboardingLocation>(
+        '/v1/locations',
+        listParams(),
+        'locations',
+        undefined
+      );
     },
     update: async (
       locationId: string,
@@ -2415,13 +2348,10 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         Array<{ id: string; name?: string | null; extension_number?: string | null }>
       >;
     }> = [
-      // Pass limit explicitly on every source: the underlying list methods
-      // otherwise fall back to the API's default page size (10), which would
-      // silently drop the 11th+ target of any type from the picker.
       {
         type: 'user',
         list: () =>
-          this.users.list({ limit: 100, expand: ['extensions'] }).then((users) =>
+          this.users.list({ expand: ['extensions'] }).then((users) =>
             users.map((u) => ({
               id: u.id,
               name: u.name,
@@ -2431,18 +2361,18 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       },
       {
         type: 'dial_plan',
-        list: () => this.dialPlans.list({ limit: 100, expand: ['extensions'] }),
+        list: () => this.dialPlans.list({ expand: ['extensions'] }),
       },
       {
         type: 'voice_app',
-        list: () => this.voiceApps.list({ limit: 100, expand: ['extensions'] }),
+        list: () => this.voiceApps.list({ expand: ['extensions'] }),
       },
       {
         type: 'ring_group',
-        list: () => this.ringGroups.list({ limit: 100, expand: ['extensions'] }),
+        list: () => this.ringGroups.list({ expand: ['extensions'] }),
       },
-      { type: 'queue', list: () => this.queues.list({ limit: 100, expand: ['extensions'] }) },
-      { type: 'shared_voicemail', list: () => this.sharedVoicemailBoxes.list({ limit: 100 }) },
+      { type: 'queue', list: () => this.queues.list({ expand: ['extensions'] }) },
+      { type: 'shared_voicemail', list: () => this.sharedVoicemailBoxes.list() },
     ];
 
     const results = await Promise.all(
@@ -2462,6 +2392,38 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     );
 
     return results.flat();
+  }
+
+  // Without a limit, reads every page: the list endpoints are newest first,
+  // so one page drops the oldest resources, which saved configuration (a dial
+  // plan's clips) still names. A failed page throws rather than returning what
+  // came before it, which would drop those same resources without a word. A
+  // caller's limit keeps its old meaning, one page of that many.
+  private async listAll<T>(
+    path: string,
+    params: URLSearchParams,
+    what: string,
+    limit: number | undefined
+  ): Promise<T[]> {
+    const fetchPage = async (url: string): Promise<PaginatedResponse<T>> => {
+      const response = await this.fetchApi(url);
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new ApiError(
+          `Failed to list ${what}: ${response.status} ${errorText}`,
+          response.status
+        );
+      }
+      return response.json();
+    };
+    let page = await fetchPage(`${path}?${params.toString()}`);
+    if (limit) return page.data ?? [];
+    const items = [...(page.data ?? [])];
+    while (page.next_page_url) {
+      page = await fetchPage(page.next_page_url);
+      items.push(...(page.data ?? []));
+    }
+    return items;
   }
 
   /**

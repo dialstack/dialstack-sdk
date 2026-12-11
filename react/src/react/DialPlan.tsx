@@ -821,7 +821,7 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
             // type/backing field, so cross-reference against /v1/ai-agents to
             // identify which voice apps are owned by an AI agent.
             try {
-              const agents = await dialstack.aiAgents.list({ limit: 100 });
+              const agents = await dialstack.aiAgents.list();
               const aiBacked = new Set(agents.map((a) => a.voice_app_id));
               return all.filter((va) => !aiBacked.has(va.id));
             } catch {

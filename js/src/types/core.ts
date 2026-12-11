@@ -398,7 +398,7 @@ export interface PortOrdersResource {
 export interface DialPlansResource {
   /** Retrieve a dial plan by ID */
   retrieve(dialPlanId: string): Promise<DialPlanData>;
-  /** List dial plans */
+  /** List dial plans: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number; expand?: string[] }): Promise<NamedResource[]>;
   /** Create a dial plan */
   create(data: Record<string, unknown>): Promise<DialPlanData>;
@@ -409,27 +409,27 @@ export interface DialPlansResource {
 export interface SchedulesResource {
   /** Retrieve a schedule by ID */
   retrieve(scheduleId: string): Promise<NamedResource>;
-  /** List schedules */
+  /** List schedules: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number }): Promise<NamedResource[]>;
 }
 
 export interface RingGroupsResource {
-  /** List ring groups */
+  /** List ring groups: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number; expand?: string[] }): Promise<NamedResource[]>;
 }
 
 export interface QueuesResource {
-  /** List call queues */
+  /** List call queues: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number; expand?: string[] }): Promise<NamedResource[]>;
 }
 
 export interface VoiceAppsResource {
-  /** List voice apps */
+  /** List voice apps: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number; expand?: string[] }): Promise<NamedResource[]>;
 }
 
 export interface AIAgentsResource {
-  /** List AI agents for the account. */
+  /** List AI agents for the account: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number }): Promise<AIAgent[]>;
   /** Retrieve an AI agent by ID. */
   retrieve(aiAgentId: string): Promise<AIAgent>;
@@ -443,17 +443,17 @@ export interface AIAgentsResource {
 }
 
 export interface SharedVoicemailBoxesResource {
-  /** List shared voicemail boxes */
+  /** List shared voicemail boxes: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number }): Promise<NamedResource[]>;
 }
 
 export interface AudioClipsResource {
-  /** List audio clips */
+  /** List audio clips: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number }): Promise<NamedResource[]>;
 }
 
 export interface ExtensionsResource {
-  /** List extensions */
+  /** List extensions: every page. With `limit`, only the first page of that many. */
   list(options?: { target?: string; limit?: number }): Promise<Extension[]>;
   /** Create an extension */
   create(request: CreateExtensionRequest): Promise<Extension>;
@@ -664,7 +664,7 @@ export interface AccountResource {
 export interface UsersResource {
   /** Create a user */
   create(request: CreateUserRequest): Promise<OnboardingUser>;
-  /** List users */
+  /** List users: every page, newest first. With `limit`, only the newest `limit`. */
   list(options?: { limit?: number; expand?: string[] }): Promise<OnboardingUser[]>;
   /** Delete a user */
   del(userId: string): Promise<void>;
@@ -689,7 +689,7 @@ export interface LocationsResource {
   create(request: CreateLocationRequest): Promise<OnboardingLocation>;
   /** Retrieve a location by ID */
   retrieve(locationId: string): Promise<OnboardingLocation>;
-  /** List locations */
+  /** List every location */
   list(): Promise<OnboardingLocation[]>;
   /** Update a location */
   update(locationId: string, request: UpdateLocationRequest): Promise<OnboardingLocation>;
