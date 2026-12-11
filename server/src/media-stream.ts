@@ -76,6 +76,10 @@ export interface MediaStreamBeginEvent {
    * than at real time.
    */
   protocol_version?: string;
+  /** Set on a voice-app session. */
+  voice_app_id?: string;
+  /** Set on a listener session, which lets one server tell the two apart. */
+  listener_id?: string;
 }
 
 /**
@@ -110,6 +114,64 @@ export interface MediaStreamOverflowEvent {
   timestamp: number;
 }
 
+/** One word of a {@link MediaStreamTranscriptEvent}, timed on the channel's media timeline. */
+export interface MediaStreamTranscriptWord {
+  text: string;
+  start_ms: number;
+  end_ms: number;
+  /** From 0 to 1. */
+  confidence: number;
+}
+
+/**
+ * Live text of one party's speech, on a listener that includes `transcript`.
+ * Partials (`is_final: false`) refine a turn while it is spoken; the final
+ * replaces every partial that shares its `turn`. `start_ms` and `end_ms` are on
+ * the same timeline as the `timestamp` of that channel's `audio` events:
+ * milliseconds since the session started, one zero for the connection shared by
+ * both channels. Live text is not replayable: nothing is sent for a period your
+ * socket was closed.
+ */
+export interface MediaStreamTranscriptEvent {
+  event: 'transcript';
+  channel: 'caller' | 'callee';
+  /** On an outbound call the caller is `local`; otherwise the caller is `remote`. */
+  speaker: 'local' | 'remote';
+  text: string;
+  /** Present on finals only. */
+  language?: string;
+  is_final: boolean;
+  turn: number;
+  /** Orders the party's messages; keeps increasing if transcription is interrupted and resumes. */
+  sequence: number;
+  start_ms: number;
+  end_ms: number;
+  words: MediaStreamTranscriptWord[];
+}
+
+/**
+ * `active`: text is flowing. `inactive`: the call is not in a conversation
+ * (ringing, on hold, queued, parked, in a menu). `failed`: text could not be
+ * started or kept; DialStack keeps trying and sends `active` on recovery.
+ * `stopped`: sent once, when the call ends.
+ */
+export type MediaStreamTranscriptionStatus = 'active' | 'inactive' | 'failed' | 'stopped';
+
+/** Why text failed: present only when the status is `failed`. */
+export type MediaStreamTranscriptionFailureReason =
+  'vendor_error' | 'rate_limited' | 'metering_unavailable';
+
+/**
+ * Whether live text is flowing for a channel. The listener stays open through
+ * every status.
+ */
+export interface MediaStreamTranscriptionEvent {
+  event: 'transcription';
+  channel: 'caller' | 'callee';
+  status: MediaStreamTranscriptionStatus;
+  reason?: MediaStreamTranscriptionFailureReason;
+}
+
 /** Largest mark name the server accepts, in UTF-8 bytes. */
 export const MAX_MARK_NAME_BYTES = 256;
 
@@ -135,13 +197,15 @@ export interface MediaStreamEvents {
 }
 
 /**
- * The events MediaStream emits. `mark` and `overflow` are kept out of the
- * exported `MediaStreamEvents` so existing code built on that map keeps
- * compiling.
+ * The events MediaStream emits. `mark`, `overflow`, `transcript` and
+ * `transcription` are kept out of the exported `MediaStreamEvents` so existing
+ * code built on that map keeps compiling.
  */
 interface StreamEvents extends MediaStreamEvents {
   mark: (event: MediaStreamMarkEvent) => void;
   overflow: (event: MediaStreamOverflowEvent) => void;
+  transcript: (event: MediaStreamTranscriptEvent) => void;
+  transcription: (event: MediaStreamTranscriptionEvent) => void;
 }
 
 // ============================================================================
@@ -193,8 +257,14 @@ export class MediaStream extends EventEmitter {
   private setupListeners(): void {
     this.ws.on('message', (data: Buffer | string) => {
       try {
-        const message: MediaStreamMessage | MediaStreamMarkEvent | MediaStreamOverflowEvent =
-          JSON.parse(typeof data === 'string' ? data : data.toString('utf8'));
+        const message:
+          | MediaStreamMessage
+          | MediaStreamMarkEvent
+          | MediaStreamOverflowEvent
+          | MediaStreamTranscriptEvent
+          | MediaStreamTranscriptionEvent = JSON.parse(
+          typeof data === 'string' ? data : data.toString('utf8')
+        );
 
         if (message.event === 'begin') {
           this._callId = message.call_id;
@@ -210,6 +280,10 @@ export class MediaStream extends EventEmitter {
           this.emit('mark', message);
         } else if (message.event === 'overflow') {
           this.emit('overflow', message);
+        } else if (message.event === 'transcript') {
+          this.emit('transcript', message);
+        } else if (message.event === 'transcription') {
+          this.emit('transcription', message);
         }
       } catch (error) {
         this.emit('error', error as Error);
@@ -282,6 +356,8 @@ export class MediaStream extends EventEmitter {
   on<K extends keyof MediaStreamEvents>(event: K, listener: MediaStreamEvents[K]): this;
   on(event: 'mark', listener: StreamEvents['mark']): this;
   on(event: 'overflow', listener: StreamEvents['overflow']): this;
+  on(event: 'transcript', listener: StreamEvents['transcript']): this;
+  on(event: 'transcription', listener: StreamEvents['transcription']): this;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(event: string, listener: (...args: any[]) => void): this {
     return super.on(event, listener);
@@ -290,6 +366,8 @@ export class MediaStream extends EventEmitter {
   once<K extends keyof MediaStreamEvents>(event: K, listener: MediaStreamEvents[K]): this;
   once(event: 'mark', listener: StreamEvents['mark']): this;
   once(event: 'overflow', listener: StreamEvents['overflow']): this;
+  once(event: 'transcript', listener: StreamEvents['transcript']): this;
+  once(event: 'transcription', listener: StreamEvents['transcription']): this;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   once(event: string, listener: (...args: any[]) => void): this {
     return super.once(event, listener);
@@ -298,6 +376,8 @@ export class MediaStream extends EventEmitter {
   off<K extends keyof MediaStreamEvents>(event: K, listener: MediaStreamEvents[K]): this;
   off(event: 'mark', listener: StreamEvents['mark']): this;
   off(event: 'overflow', listener: StreamEvents['overflow']): this;
+  off(event: 'transcript', listener: StreamEvents['transcript']): this;
+  off(event: 'transcription', listener: StreamEvents['transcription']): this;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   off(event: string, listener: (...args: any[]) => void): this {
     return super.off(event, listener);

@@ -365,6 +365,70 @@ describe('Calls', () => {
       expect(listener.id).toBe('lstn_123');
     });
 
+    it('creates a transcript listener with a model', async () => {
+      mockJSON(
+        {
+          id: 'lstn_123',
+          call_id: 'call_123',
+          url: 'wss://example.com/text',
+          channel: 'caller',
+          include: ['transcript'],
+          transcript_model: 'assemblyai/3.7-realtime',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+        201
+      );
+
+      const listener = await dialstack.calls.createListener(
+        'call_123',
+        {
+          url: 'wss://example.com/text',
+          channel: 'caller',
+          include: ['transcript'],
+          transcript_model: 'assemblyai/3.7-realtime',
+        },
+        acct
+      );
+
+      expect(JSON.parse(requestInit().body as string)).toEqual({
+        url: 'wss://example.com/text',
+        channel: 'caller',
+        include: ['transcript'],
+        transcript_model: 'assemblyai/3.7-realtime',
+      });
+      expect(listener.include).toEqual(['transcript']);
+      expect(listener.transcript_model).toBe('assemblyai/3.7-realtime');
+    });
+
+    it('updates what a listener receives', async () => {
+      mockJSON(
+        {
+          id: 'lstn_123',
+          call_id: 'call_123',
+          url: 'wss://example.com/text',
+          channel: 'caller',
+          include: ['audio', 'transcript'],
+          transcript_model: 'assemblyai/3.7-realtime',
+          created_at: '2026-01-01T00:00:00Z',
+        },
+        200
+      );
+
+      const listener = await dialstack.calls.updateListener(
+        'call_123',
+        'lstn_123',
+        { include: ['audio', 'transcript'], transcript_model: 'assemblyai/3.7-realtime' },
+        acct
+      );
+
+      expect(requestInit().method).toBe('POST');
+      expect(JSON.parse(requestInit().body as string)).toEqual({
+        include: ['audio', 'transcript'],
+        transcript_model: 'assemblyai/3.7-realtime',
+      });
+      expect(listener.include).toEqual(['audio', 'transcript']);
+    });
+
     it('lists listeners with a limit', async () => {
       mockEmptyList('/v1/calls/call_123/listeners');
 

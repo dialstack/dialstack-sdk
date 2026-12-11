@@ -1696,16 +1696,27 @@ export interface Recording {
  */
 export type ListenerChannel = 'caller' | 'callee' | 'both';
 
+/** What a listener receives: the call's audio, a live transcript of it, or both. */
+export type ListenerInclude = 'audio' | 'transcript';
+
 /**
- * A listener streams real-time audio from an active call to your server over a
- * WebSocket. Audio flows one way, and the call itself is unaffected — neither
- * party is aware of it.
+ * A listener streams real-time audio, a live transcript, or both, from an
+ * active call to your server over a WebSocket. Data flows one way, and the call
+ * itself is unaffected — neither party is aware of it.
  */
 export interface Listener {
   id: string;
   call_id: string;
   url: string;
   channel: ListenerChannel;
+  /** What the listener receives. Audio only when it was created without `include`. */
+  include: ListenerInclude[];
+  /**
+   * The model that produces the listener's transcript, as you sent it: the
+   * vendor's name and version, such as `assemblyai/3.7-realtime`. Null without
+   * `transcript`.
+   */
+  transcript_model: string | null;
   created_at: string;
 }
 
@@ -1714,8 +1725,30 @@ export interface ListenerCreateParams {
   url: string;
   /** Defaults to `both`, delivered as separate tagged messages. */
   channel?: ListenerChannel;
+  /**
+   * What to stream. Defaults to `['audio']`. A listener that includes only
+   * `transcript` receives no audio frames.
+   */
+  include?: ListenerInclude[];
+  /**
+   * The model that produces the transcript, as the vendor's name and version
+   * (`assemblyai/3.7-realtime`). Required when `include` contains `transcript`,
+   * and only valid then; a model that is not offered is rejected with 422.
+   */
+  transcript_model?: string;
   /** Sent as `Authorization: Bearer` on the WebSocket upgrade. Write-only: never returned. */
   stream_auth_token?: string;
+}
+
+export interface ListenerUpdateParams {
+  /** The new full set of what the listener receives. */
+  include: ListenerInclude[];
+  /**
+   * The model of a transcript being switched on; a listener that already has one
+   * keeps its model when this is omitted. Only valid when `include` contains
+   * `transcript`.
+   */
+  transcript_model?: string;
 }
 
 export interface ListenerListParams {
@@ -5451,6 +5484,19 @@ export class DialStack {
       );
     },
 
+    /**
+     * Change what a live listener receives. The listener keeps its WebSocket,
+     * so a transcript can be switched on and off during a call.
+     */
+    updateListener: (
+      callId: string,
+      listenerId: string,
+      params: ListenerUpdateParams,
+      options: RequestOptions & { dialstackAccount: string }
+    ): Promise<Listener> => {
+      return this._request('POST', `/v1/calls/${callId}/listeners/${listenerId}`, params, options);
+    },
+
     /** Stop a listener and close its WebSocket. */
     delListener: (
       callId: string,
@@ -6944,6 +6990,11 @@ export type {
   MediaStreamDtmfEvent,
   MediaStreamMarkEvent,
   MediaStreamMessage,
+  MediaStreamTranscriptEvent,
+  MediaStreamTranscriptWord,
+  MediaStreamTranscriptionEvent,
+  MediaStreamTranscriptionStatus,
+  MediaStreamTranscriptionFailureReason,
   MediaStreamEvents,
   MediaStreamOverflowEvent,
 } from './media-stream.js';

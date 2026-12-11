@@ -5,6 +5,8 @@ import {
   type MediaStreamDtmfEvent,
   type MediaStreamMarkEvent,
   type MediaStreamOverflowEvent,
+  type MediaStreamTranscriptEvent,
+  type MediaStreamTranscriptionEvent,
   type WebSocketLike,
 } from '../index.js';
 
@@ -115,6 +117,75 @@ describe('MediaStream', () => {
     ws.emit('message', JSON.stringify(notice));
 
     expect(onOverflow).toHaveBeenCalledWith(notice);
+  });
+
+  it('emits transcript messages, partial then final, in order', () => {
+    const ws = new FakeWebSocket();
+    const stream = new MediaStream(ws as unknown as WebSocketLike);
+    const seen: MediaStreamTranscriptEvent[] = [];
+    stream.on('transcript', (m) => seen.push(m));
+
+    const partial: MediaStreamTranscriptEvent = {
+      event: 'transcript',
+      channel: 'caller',
+      speaker: 'remote',
+      text: 'Hi, I would',
+      is_final: false,
+      turn: 3,
+      sequence: 16,
+      start_ms: 12040,
+      end_ms: 12900,
+      words: [{ text: 'Hi,', start_ms: 12040, end_ms: 12300, confidence: 0.98 }],
+    };
+    const final: MediaStreamTranscriptEvent = {
+      ...partial,
+      text: 'Hi, I would like to book.',
+      language: 'en',
+      is_final: true,
+      sequence: 17,
+      end_ms: 14310,
+    };
+    ws.emit('message', JSON.stringify(partial));
+    ws.emit('message', JSON.stringify(final));
+
+    expect(seen).toEqual([partial, final]);
+  });
+
+  it('emits transcription status, with the reason of a failure', () => {
+    const ws = new FakeWebSocket();
+    const stream = new MediaStream(ws as unknown as WebSocketLike);
+    const onStatus = jest.fn();
+    stream.on('transcription', onStatus);
+
+    const failed: MediaStreamTranscriptionEvent = {
+      event: 'transcription',
+      channel: 'callee',
+      status: 'failed',
+      reason: 'rate_limited',
+    };
+    ws.emit('message', JSON.stringify(failed));
+
+    expect(onStatus).toHaveBeenCalledWith(failed);
+  });
+
+  it('reads listener_id from begin', () => {
+    const ws = new FakeWebSocket();
+    const stream = new MediaStream(ws as unknown as WebSocketLike);
+    const onBegin = jest.fn();
+    stream.on('begin', onBegin);
+
+    ws.emit(
+      'message',
+      JSON.stringify({
+        event: 'begin',
+        call_id: 'call_1',
+        account_id: 'acct_1',
+        listener_id: 'lstn_1',
+        audio_format: { encoding: 'audio/x-mulaw', sample_rate: 8000, channels: 1 },
+      })
+    );
+
+    expect(onBegin.mock.calls[0][0].listener_id).toBe('lstn_1');
   });
 
   // Code written against the event map before mark existed must still compile.
