@@ -16,11 +16,13 @@ import {
   createPaginatedList,
   type Call,
   type DialStackPhone,
+  type DoNotDisturbState,
   type EmergencyAddress,
   type EmergencyAddressInput,
   type ListResponse,
   type PaginatedList,
   type PhoneOptions,
+  type SetDoNotDisturbParams,
 } from '@dialstack/sdk-webrtc';
 
 type Handler = (...args: unknown[]) => void;
@@ -246,6 +248,17 @@ export class MockPhone extends Emitter {
     this.e911.addresses = [created, ...this.e911.addresses];
     return Promise.resolve(created);
   }
+  // Do Not Disturb, both scopes, saved at once and reported like the real phone.
+  private dnd: DoNotDisturbState = { user: false, device: false };
+  get doNotDisturb(): DoNotDisturbState {
+    return this.dnd;
+  }
+  setDoNotDisturb({ enabled, scope }: SetDoNotDisturbParams): Promise<void> {
+    this.dnd = { ...this.dnd, [scope]: enabled };
+    this.emit('doNotDisturbChange', this.dnd);
+    return Promise.resolve();
+  }
+
   selectEmergencyAddress(): void {}
   get presentedEmergencyAddressId(): string | null {
     return this.e911.presentedId;

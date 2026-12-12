@@ -14,6 +14,8 @@ export interface IncomingCallCardViewProps {
   /** The host's avatar from `resolvePeer`, on the full card only: the compact one has no room. */
   avatar?: PeerSummary['avatar'];
   compact?: boolean;
+  /** Why this call rings although Do Not Disturb is on, or null. */
+  bypassNote?: string | null;
   onAnswer: () => void;
   onDecline: () => void;
 }
@@ -25,6 +27,7 @@ export function IncomingCallCardView({
   number = null,
   avatar,
   compact = false,
+  bypassNote = null,
   onAnswer,
   onDecline,
 }: IncomingCallCardViewProps): React.JSX.Element {
@@ -46,13 +49,28 @@ export function IncomingCallCardView({
             {number}
           </Text>
         )}
-        <Text
-          style={
-            compact ? [styles.incomingLabel, styles.incomingLabelCompact] : styles.incomingLabel
-          }
-        >
-          {t('incomingCall')}
-        </Text>
+        {/* The compact card has one line for it, and the reason matters more. */}
+        {!(compact && bypassNote) && (
+          <Text
+            style={
+              compact ? [styles.incomingLabel, styles.incomingLabelCompact] : styles.incomingLabel
+            }
+          >
+            {t('incomingCall')}
+          </Text>
+        )}
+        {!!bypassNote && (
+          <Text
+            style={
+              compact
+                ? [styles.incomingBypass, styles.incomingBypassCompact]
+                : styles.incomingBypass
+            }
+            numberOfLines={compact ? 2 : undefined}
+          >
+            {bypassNote}
+          </Text>
+        )}
       </View>
       {}
       {!compact && <ControlsSlot styles={styles} />}

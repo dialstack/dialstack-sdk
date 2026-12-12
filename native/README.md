@@ -304,6 +304,20 @@ status. The list is refetched on every (re)connect, and statuses are hidden
 while the connection is down. A `directory` entry whose `id` is a user's ID
 replaces them in the list and keeps their presence.
 
+## Do not disturb
+
+The dial screen has a Do Not Disturb button beside the emergency location pill.
+It opens a sheet with two switches, and both can be on at once. **All my
+devices** is the user's own setting: none of their phones ring, others see it
+in presence, and it follows changes made from a desk phone, the admin portal or
+the API. **This device only** silences this app alone, is kept in your
+`storage`, and lets the user's other phones ring. A call that rings through
+anyway (for example in the two hours after the user called 9-1-1) says why on
+its incoming card.
+
+`useDoNotDisturb()` exposes both settings and their setters if you build your
+own UI.
+
 ## Sizing
 
 The softphone fits the box you give it. With the default `layoutVariant="auto"`

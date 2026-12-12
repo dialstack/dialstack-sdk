@@ -28,6 +28,7 @@ export {
   useSoftphone,
   useActiveCall,
   useIncomingCall,
+  useDoNotDisturb,
 } from './provider/SoftphoneProvider';
 export type {
   SoftphoneProviderProps,
@@ -56,6 +57,10 @@ export { OngoingCall } from './ui/OngoingCall';
 // dial pad's status slot. Self-hides when the host manages E911, while not
 // connected, or while a call is active.
 export { EmergencyBanner } from './ui/EmergencyBanner';
+// The Do Not Disturb pill and its two switches (all my devices, this device
+// only). The batteries-included `<Softphone>` puts it beside the emergency
+// location pill. Self-hides while not connected or while a call is active.
+export { DoNotDisturbMenu } from './ui/DoNotDisturbMenu';
 
 // Shared call-state hooks + view-model helpers — the platform-agnostic layer the
 // web Softphone and a React Native softphone both build on.
@@ -83,6 +88,7 @@ export {
 export type {
   UseCallActions,
   UseCallActionsOptions,
+  UseDoNotDisturb,
   UseLastError,
   UseDialInput,
   SoftphoneError,

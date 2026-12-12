@@ -54,6 +54,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+.dndBadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* Each pill centered in its own half, so each menu opens at that half's width. */
+.pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
 .columns {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -62,7 +78,8 @@
 }
 
 @media (max-width: 680px) {
-  .columns {
+  .columns,
+  .pills {
     grid-template-columns: 1fr;
   }
 }

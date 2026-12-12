@@ -59,7 +59,7 @@ ${paletteVariables(p)}
       padding-bottom: 2px;
     }
 
-    .${scope} .ds-screen-dial { position: relative; padding-top: 26px; }
+    .${scope} .ds-screen-dial { position: relative; padding-top: 34px; }
 
     .${scope} .ds-chip {
       position: absolute;
@@ -551,6 +551,14 @@ ${presenceBadgeRules(scope)}
       flex: 1 1 auto; min-width: 0; min-height: 0; justify-content: center;
     }
     .${scope} .ds-incoming-card-compact .ds-incoming-label { font-size: 11px; }
+    .${scope} .ds-incoming-bypass {
+      margin-top: 6px; font-size: 12px; font-weight: 600;
+      color: color-mix(in srgb, var(--dsd-warning) 60%, var(--dsd-text));
+    }
+    .${scope} .ds-incoming-card-compact .ds-incoming-bypass {
+      margin-top: 0; font-size: 11px; line-height: 1.3;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
     .${scope} .ds-incoming-card-compact .ds-callstate { margin-top: 0; }
     .${scope} .ds-incoming-card-compact .ds-duration { display: none; }
     .${scope} .ds-incoming-card-compact .ds-peer-name {
@@ -567,13 +575,19 @@ ${presenceBadgeRules(scope)}
       padding: 0; background: none; max-width: none; margin: 0;
       flex: 0 0 auto; height: auto; min-height: 0;
     }
-    /* In the drop-in the pill takes no height: its root is a zero-height first
-       row of the dial screen, so the pill sits exactly over the dial pad's
-       connection-chip slot, which is empty whenever the pill shows. */
-    .${scope}.ds-dial-screen > .ds-e911-root { height: 0; position: relative; z-index: 3; }
-    .${scope}.ds-dial-screen > .ds-e911-root > .ds-e911 {
+    /* In the drop-in the pills take no height: the status row is a zero-height
+       first row of the dial screen, so they sit exactly over the dial pad's
+       connection-chip slot, which is empty whenever they show. Their menus
+       open below the whole row, at its full width. */
+    .${scope} .ds-dial-status { height: 0; position: relative; z-index: 3; flex: none; }
+    .${scope} .ds-dial-status-row {
       position: absolute; top: 0; left: 0; right: 0;
+      display: flex; justify-content: center; align-items: flex-start; gap: 6px;
     }
+    .${scope} .ds-dial-status-row > .ds-e911-root { flex: 0 1 auto; width: auto; min-width: 0; }
+    .${scope} .ds-dial-status-row > .ds-dnd-root { flex: none; width: auto; }
+    .${scope} .ds-dial-status-row .ds-e911,
+    .${scope} .ds-dial-status-row .ds-dnd { position: static; min-width: 0; }
     .${scope} .ds-e911 {
       position: relative; display: flex; flex-direction: column; align-items: center;
     }
@@ -686,6 +700,73 @@ ${presenceBadgeRules(scope)}
       flex: none; background: var(--dsd-surface); color: var(--dsd-text);
     }
 
+    .${scope}.ds-dnd-root {
+      padding: 0; background: none; max-width: none; margin: 0;
+      flex: 0 0 auto; height: auto; min-height: 0;
+    }
+    .${scope} .ds-dnd { position: relative; display: flex; flex-direction: column; align-items: center; }
+    .${scope} .ds-dnd-open { z-index: 4; }
+    .${scope} .ds-dnd-toggle {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 8px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--dsd-border); background: var(--dsd-bg);
+      color: var(--dsd-text-secondary);
+      font-family: inherit; font-size: 12px; line-height: 16px; font-weight: 600;
+    }
+    .${scope} .ds-dnd-toggle:hover { color: var(--dsd-text); }
+    .${scope} .ds-dnd-toggle svg { width: 14px; height: 14px; flex: none; }
+    .${scope} .ds-dnd-on > .ds-dnd-toggle {
+      border-color: color-mix(in srgb, var(--dsd-accent) 45%, var(--dsd-border));
+      background: color-mix(in srgb, var(--dsd-accent) 16%, var(--dsd-bg));
+      color: color-mix(in srgb, var(--dsd-accent) 70%, var(--dsd-text));
+    }
+    .${scope} .ds-dnd-open > .ds-dnd-toggle { border-color: var(--dsd-accent); }
+    .${scope} .ds-dnd-body {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 4;
+      display: flex; flex-direction: column; gap: 10px; padding: 12px; text-align: left;
+      background: color-mix(in srgb, var(--dsd-text) 6%, var(--dsd-bg));
+      border: 1px solid var(--dsd-border);
+      border-radius: ${d.radius}px;
+      box-shadow: 0 6px 16px rgb(0 0 0 / 0.28), 0 1px 3px rgb(0 0 0 / 0.22);
+    }
+    .${scope} .ds-dnd-heading { display: flex; align-items: center; gap: 8px; }
+    .${scope} .ds-dnd-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
+    .${scope} .ds-dnd-close {
+      flex: none; width: 28px; height: 28px; padding: 7px;
+      border: none; border-radius: 50%; cursor: pointer;
+      background: var(--dsd-surface); color: var(--dsd-text);
+    }
+    .${scope} .ds-dnd-close:hover { background: var(--dsd-surface-active); }
+    .${scope} .ds-dnd-close svg { width: 100%; height: 100%; display: block; }
+    .${scope} .ds-dnd-row { display: flex; flex-direction: column; gap: 4px; }
+    .${scope} .ds-dnd-switch {
+      display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+      padding: 10px 12px; border: 1px solid var(--dsd-border); border-radius: 8px;
+      background: var(--dsd-bg); color: var(--dsd-text); cursor: pointer;
+      font-family: inherit;
+    }
+    .${scope} .ds-dnd-switch:hover:not(:disabled) { border-color: var(--dsd-accent); }
+    .${scope} .ds-dnd-switch:disabled,
+    .${scope} .ds-dnd-switch[aria-busy] { cursor: not-allowed; }
+    .${scope} .ds-dnd-switch:disabled:not([aria-busy]) { opacity: 0.5; }
+    .${scope} .ds-dnd-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+    .${scope} .ds-dnd-label { font-size: 13px; font-weight: 600; }
+    .${scope} .ds-dnd-hint { font-size: 11px; color: var(--dsd-text-secondary); }
+    .${scope} .ds-dnd-track {
+      flex: none; position: relative; width: 34px; height: 20px; border-radius: 999px;
+      background: var(--dsd-surface-active); transition: background 0.15s ease;
+    }
+    .${scope} .ds-dnd-thumb {
+      position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+      background: var(--dsd-bg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+      transition: transform 0.15s ease;
+    }
+    .${scope} .ds-dnd-switch[aria-checked='true'] .ds-dnd-track { background: var(--dsd-accent); }
+    .${scope} .ds-dnd-switch[aria-checked='true'] .ds-dnd-thumb { transform: translateX(14px); }
+    .${scope} .ds-dnd-switch[aria-busy] .ds-dnd-track { opacity: 0.6; }
+    .${scope} .ds-dnd-status { font-size: 12px; color: var(--dsd-text-secondary); margin: 0 2px; }
+    .${scope} .ds-dnd-error { font-size: 12px; color: var(--dsd-danger); margin: 0 2px; }
+
     /* Compact size tier for small hosts (narrower than 300px or shorter than
        480px; set by useRoomyHost). Everything steps down together so the
        screens fit instead of clipping; a host smaller still scrolls. */
@@ -693,7 +774,8 @@ ${presenceBadgeRules(scope)}
        (a stand-alone view) mustn't pad its sections again. */
     .ds-host-small.${scope}, .ds-host-small:not(.${scope}) > .${scope} { padding: 12px; }
     .ds-host-small .ds-screen { gap: 8px; }
-    .ds-host-small .ds-screen-dial { padding-top: 18px; }
+    .ds-host-small .ds-screen-dial { padding-top: 24px; }
+    .ds-host-small .ds-dnd-word { display: none; }
     .ds-host-small .ds-display { min-height: 32px; }
     .ds-host-small .ds-display-spacer { width: 32px; }
     .ds-host-small .ds-backspace { width: 32px; height: 32px; font-size: 18px; }
@@ -727,6 +809,12 @@ ${presenceBadgeRules(scope)}
     .ds-host-small .ds-e911-body { padding: 8px; gap: 6px; }
     .ds-host-small .ds-e911-title { font-size: 13px; }
     .ds-host-small .ds-e911-close { width: 24px; height: 24px; padding: 6px; }
+    .ds-host-small .ds-dnd-toggle { padding: 1px 6px; line-height: 14px; }
+    .ds-host-small .ds-dnd-toggle svg { width: 12px; height: 12px; }
+    .ds-host-small .ds-dnd-body { padding: 8px; gap: 6px; }
+    .ds-host-small .ds-dnd-title { font-size: 13px; }
+    .ds-host-small .ds-dnd-close { width: 24px; height: 24px; padding: 6px; }
+    .ds-host-small .ds-dnd-switch { padding: 8px 10px; }
     .ds-host-small .ds-e911-remove { width: 28px; height: 28px; padding: 7px; }
     .ds-host-small .ds-transfer-input { padding: 6px 10px; font-size: 14px; }
     .ds-host-small .ds-directory-search-input { padding-left: 30px; padding-right: 30px; }

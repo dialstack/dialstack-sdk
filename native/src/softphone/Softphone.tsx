@@ -19,11 +19,12 @@ import { useWindowDimensions, View } from 'react-native';
 import { selectLayout } from '@dialstack/sdk-react/core';
 import { SoftphoneContext, useSoftphone } from '../SoftphoneProvider';
 import { DialPad } from './DialPad';
+import { DoNotDisturbButton } from './DoNotDisturbButton';
 import { EmergencyBanner } from './EmergencyBanner';
 import { IncomingCall, IncomingStack } from './IncomingCall';
 import { OngoingCall } from './OngoingCall';
 import { makeStyles } from './primitives';
-import { HostTierContext, useHostTierBox } from './views/useRoomyHost';
+import { HostTierContext, useHostTierBox, useRoomyHost } from './views/useRoomyHost';
 
 export interface SoftphoneProps {
   autoFocusDestination?: boolean;
@@ -76,9 +77,22 @@ function DialScreen({
 }: {
   autoFocusDestination?: boolean;
 }): React.JSX.Element {
-  // The emergency pill sits in the dial pad's status row, which the
-  // connection chip takes while not connected, so the two never stack.
-  return <DialPad autoFocusDestination={autoFocusDestination} statusSlot={<EmergencyBanner />} />;
+  const { palette } = useSoftphone();
+  const { roomy } = useRoomyHost();
+  const styles = useMemo(() => makeStyles(palette, !roomy), [palette, roomy]);
+  // The emergency and Do Not Disturb pills sit in the dial pad's status row,
+  // which the connection chip takes while not connected, so they never stack.
+  return (
+    <DialPad
+      autoFocusDestination={autoFocusDestination}
+      statusSlot={
+        <View style={styles.statusCluster}>
+          <EmergencyBanner />
+          <DoNotDisturbButton />
+        </View>
+      }
+    />
+  );
 }
 
 export function Softphone({ autoFocusDestination }: SoftphoneProps): React.JSX.Element {

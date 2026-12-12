@@ -25,6 +25,7 @@ import {
   type Locale,
   type UseCallActions,
   type UseEmergencyBinding,
+  type UseDoNotDisturb,
   type SoftphoneConnectionState,
   type Call,
   type CallEndReason,
@@ -399,6 +400,15 @@ export function useAudioOutput(): UseAudioOutput {
   return useSoftphone().audio;
 }
 
+/**
+ * Both Do Not Disturb settings, followed live wherever they change, and a
+ * setter for each: `setUser` for all the user's devices, `setDevice` for this
+ * softphone only. Both can be on at once.
+ */
+export function useDoNotDisturb(): UseDoNotDisturb {
+  return useSoftphone().doNotDisturb;
+}
+
 /** The currently-ringing inbound call, or null. */
 export function useIncomingCall(): Call | null {
   const { incomingCalls } = useSoftphone();
@@ -406,4 +416,4 @@ export function useIncomingCall(): Call | null {
 }
 
 export { SoftphoneContext };
-export type { UseEmergencyBinding };
+export type { UseEmergencyBinding, UseDoNotDisturb };

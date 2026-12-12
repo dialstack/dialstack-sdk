@@ -10,7 +10,7 @@
  */
 
 import React from 'react';
-import { peerDisplay, type Call } from '@dialstack/sdk-react/core';
+import { doNotDisturbBypassNoteKey, peerDisplay, type Call } from '@dialstack/sdk-react/core';
 import { useSoftphone } from '../SoftphoneProvider';
 import { IncomingCallCardView } from './views/IncomingCallCardView';
 
@@ -21,7 +21,8 @@ export function IncomingCallCard({
   call: Call;
   compact?: boolean;
 }): React.JSX.Element {
-  const { answerCall, actions, displayNumber, t, palette, peerInfo, peerName } = useSoftphone();
+  const { answerCall, actions, displayNumber, t, palette, peerInfo, peerName, doNotDisturb } =
+    useSoftphone();
   const { name, number, avatar } = peerDisplay(
     call,
     peerInfo(call),
@@ -29,6 +30,7 @@ export function IncomingCallCard({
     t('unknownCaller'),
     peerName
   );
+  const bypassKey = doNotDisturbBypassNoteKey(call.doNotDisturbBypass, doNotDisturb);
 
   return (
     <IncomingCallCardView
@@ -38,6 +40,7 @@ export function IncomingCallCard({
       number={number}
       avatar={avatar}
       compact={compact}
+      bypassNote={bypassKey ? t(bypassKey) : null}
       onAnswer={() => answerCall(call)}
       onDecline={() => actions.callActionsFor(call).reject()}
     />

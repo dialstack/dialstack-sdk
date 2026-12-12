@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { useSoftphone } from '../provider/SoftphoneProvider';
-import { peerDisplay } from '../hooks';
+import { doNotDisturbBypassNoteKey, peerDisplay } from '../hooks';
 import { IncomingCallCardView } from './views/IncomingCallCardView';
 import type { Call } from '@dialstack/sdk-webrtc';
 
@@ -21,7 +21,8 @@ export const IncomingCallCard: React.FC<{
   call: Call;
   compact?: boolean;
 }> = ({ call, compact = false }) => {
-  const { answerCall, actions, t, displayNumber, peerInfo, peerName } = useSoftphone();
+  const { answerCall, actions, t, displayNumber, peerInfo, peerName, doNotDisturb } =
+    useSoftphone();
   const { name, number, avatar, verification } = peerDisplay(
     call,
     peerInfo(call),
@@ -29,6 +30,7 @@ export const IncomingCallCard: React.FC<{
     t('unknownCaller'),
     peerName
   );
+  const bypassKey = doNotDisturbBypassNoteKey(call.doNotDisturbBypass, doNotDisturb);
 
   return (
     <IncomingCallCardView
@@ -37,6 +39,7 @@ export const IncomingCallCard: React.FC<{
       avatar={avatar}
       verification={verification}
       compact={compact}
+      bypassNote={bypassKey ? t(bypassKey) : null}
       onAnswer={() => answerCall(call)}
       onDecline={() => actions.callActionsFor(call).reject()}
       t={t}

@@ -24,10 +24,12 @@ import React, { useContext } from 'react';
 import { useSoftphone, SoftphoneContext } from '../provider/SoftphoneProvider';
 import { selectLayout } from '../hooks';
 import { DialPad } from './DialPad';
+import { DoNotDisturbMenu } from './DoNotDisturbMenu';
 import { EmergencyBanner } from './EmergencyBanner';
 import { IncomingCall, IncomingStack } from './IncomingCall';
 import { OngoingCall } from './OngoingCall';
 import { HostTierContext, useHostTierProbe } from './views/useRoomyHost';
+import { StatusMenuGroup } from './views/StatusMenuGroup';
 
 export interface SoftphoneProps {
   /**
@@ -92,19 +94,26 @@ const SoftphoneScreens: React.FC<{ autoFocusDestination?: boolean }> = ({
 };
 
 /**
- * The batteries-included dial screen: the E911 pill over the dial pad. Since
- * `DialPad` doesn't bundle the pill (so a modular consumer can place it
- * anywhere), the drop-in composes the two here — `<EmergencyBanner>` in its own
- * scoped wrapper before `<DialPad>`. Here its wrapper is zero-height and the
- * pill floats over the dial pad's connection-chip slot (styles.ts), so this
- * changes no `DialPad` contract and costs no keypad height. The pill self-hides
- * when E911 doesn't apply (host-managed, not connected, or a call is active).
+ * The batteries-included dial screen: the E911 and Do Not Disturb pills over
+ * the dial pad. `DialPad` doesn't bundle them (so a modular consumer can place
+ * them anywhere), so the drop-in composes them here, in a zero-height status
+ * row that floats over the dial pad's connection-chip slot (styles.ts). This
+ * changes no `DialPad` contract and costs no keypad height. Both pills hide
+ * while not connected, where the connection chip takes the slot; the E911 one
+ * also hides when the host manages E911.
  */
 const DialScreen: React.FC<{ autoFocusDestination?: boolean }> = ({ autoFocusDestination }) => {
   const { scope } = useSoftphone();
   return (
     <div className={`${scope} ds-dial-screen`}>
-      <EmergencyBanner />
+      <div className="ds-dial-status">
+        <div className="ds-dial-status-row">
+          <StatusMenuGroup>
+            <EmergencyBanner />
+            <DoNotDisturbMenu />
+          </StatusMenuGroup>
+        </div>
+      </div>
       <DialPad autoFocusDestination={autoFocusDestination} />
     </div>
   );

@@ -34,6 +34,9 @@ export type {
   PhoneE911Api,
 } from './useEmergencyBinding';
 
+export { useDoNotDisturbState } from './useDoNotDisturb';
+export type { UseDoNotDisturb, DoNotDisturbPhone } from './useDoNotDisturb';
+
 export { useLastError } from './useLastError';
 export type { UseLastError, SoftphoneError } from './useLastError';
 
@@ -86,6 +89,8 @@ export {
   currentContact,
   presenceTone,
   effectivePresence,
+  doNotDisturbIndicator,
+  doNotDisturbBypassNoteKey,
   accountDirectoryContacts,
   mergeDirectories,
 } from '../core/view-model';

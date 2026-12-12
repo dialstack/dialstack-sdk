@@ -19,6 +19,8 @@ import {
   useEmergencyBinding,
   type PhoneE911Api,
   useLastError,
+  useDoNotDisturbState,
+  type UseDoNotDisturb,
   shouldRingIncoming,
   isIncomingRinging,
   formatDisplayNumber,
@@ -120,6 +122,11 @@ export interface SoftphoneContextBase {
   holdConference: (held: boolean) => void;
   emergency: UseEmergencyBinding;
   emergencyManagedByHost: boolean;
+  /**
+   * Both Do Not Disturb settings, followed live, with setters for each. Read
+   * it with `useDoNotDisturb()`.
+   */
+  doNotDisturb: UseDoNotDisturb;
   /** The last error surfaced to the user, or null. */
   lastError: { code: string; message: string } | null;
   /** Dismiss the current error. */
@@ -369,6 +376,10 @@ export function SoftphoneProviderBase<Extra extends object>({
     return () => phone.off('network.changed', onNetworkChanged);
   }, [phone, emergency.onNetworkChanged]);
 
+  // The host's onError, not handleError: a failed save shows beside its
+  // switch, not again in the dial pad's error chip.
+  const doNotDisturb = useDoNotDisturbState(phone, onError);
+
   const actions = useCallActions(activeCall, { onError: handleError });
   // Built-in-UI overlay flags for the bundled OngoingCall. Owns the
   // reset-on-foreground-call-change invariant so web and native can't drift.
@@ -446,6 +457,7 @@ export function SoftphoneProviderBase<Extra extends object>({
       holdConference,
       emergency,
       emergencyManagedByHost: !!emergencyAddressId,
+      doNotDisturb,
       lastError,
       clearError,
       t,
@@ -489,6 +501,7 @@ export function SoftphoneProviderBase<Extra extends object>({
       holdConference,
       emergency,
       emergencyAddressId,
+      doNotDisturb,
       lastError,
       clearError,
       palette,

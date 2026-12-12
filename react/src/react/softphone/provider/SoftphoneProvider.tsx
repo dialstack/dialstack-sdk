@@ -20,6 +20,7 @@ import {
   type SoftphoneConnectionState,
   type DirectoryContact,
   type UseCallActions,
+  type UseDoNotDisturb,
 } from '../hooks';
 import { resolveSoftphonePalette } from '../core/theme';
 import { buildSoftphoneStyles } from '../core/styles';
@@ -439,6 +440,15 @@ export const useActiveCall = (): { activeCall: Call | null; actions: UseCallActi
   const { activeCall, actions } = useSoftphone();
   return { activeCall, actions };
 };
+
+/**
+ * Both Do Not Disturb settings, followed live wherever they change, and a
+ * setter for each: `setUser` for all the user's devices, `setDevice` for this
+ * softphone only. Both can be on at once.
+ *
+ * @throws {Error} If used outside of `<SoftphoneProvider>`.
+ */
+export const useDoNotDisturb = (): UseDoNotDisturb => useSoftphone().doNotDisturb;
 
 /**
  * The currently-ringing inbound call, or `null`.

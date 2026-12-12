@@ -6,7 +6,14 @@
  */
 
 import { parsePhoneNumber, type CountryCode, type PhoneNumber } from 'libphonenumber-js';
-import type { Call, CallState, DirectoryEntry, PresenceStatus } from '@dialstack/sdk-webrtc';
+import type {
+  Call,
+  CallState,
+  DirectoryEntry,
+  DoNotDisturbBypass,
+  DoNotDisturbState,
+  PresenceStatus,
+} from '@dialstack/sdk-webrtc';
 import type { Locale } from '@dialstack/sdk-js';
 
 /** Which screen the softphone should present for the current foreground call. */
@@ -631,6 +638,30 @@ export type { PresenceTone } from '../../call-ui/core/presence';
  */
 export function effectivePresence(status: PresenceStatus, doNotDisturb: boolean): PresenceStatus {
   return doNotDisturb && status !== 'offline' ? 'dnd' : status;
+}
+
+/**
+ * Which Do Not Disturb the dial screen shows, or null when neither is on. The
+ * user's own setting wins: it already silences this device too.
+ */
+export function doNotDisturbIndicator(state: DoNotDisturbState): 'all' | 'device' | null {
+  if (state.user) return 'all';
+  return state.device ? 'device' : null;
+}
+
+/**
+ * The note for a call ringing through Do Not Disturb, or null. Only while some
+ * DND is on: the server marks every call in the bypass window, and with DND off
+ * the call would have rung anyway.
+ */
+export function doNotDisturbBypassNoteKey(
+  bypass: DoNotDisturbBypass | null,
+  state: DoNotDisturbState
+): keyof Locale['softphone'] | null {
+  if (!bypass || doNotDisturbIndicator(state) === null) return null;
+  return bypass.reason === 'emergency_callback_window'
+    ? 'doNotDisturbBypassEmergency'
+    : 'doNotDisturbBypass';
 }
 
 /**

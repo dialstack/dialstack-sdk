@@ -64,6 +64,11 @@ export const callGlyphs = {
     path: 'M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
   },
   check: { path: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z' },
+  // Do Not Disturb: a crescent moon, as phones show it. The presence badge's
+  // bar is for other people's DND.
+  moon: {
+    path: 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z',
+  },
   // Park: the road sign. The letter is cut out of the square by winding
   // direction, since the glyph is drawn with the default fill rule.
   park: {

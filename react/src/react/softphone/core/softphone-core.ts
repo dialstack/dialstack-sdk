@@ -53,6 +53,8 @@ export {
   currentContact,
   presenceTone,
   effectivePresence,
+  doNotDisturbIndicator,
+  doNotDisturbBypassNoteKey,
   accountDirectoryContacts,
   mergeDirectories,
 } from '../hooks';
@@ -67,6 +69,7 @@ export type {
   CallActions,
   UseEmergencyBinding,
   UseEmergencyBindingOptions,
+  UseDoNotDisturb,
   UseLastError,
   UseDialInput,
   UseDialTarget,

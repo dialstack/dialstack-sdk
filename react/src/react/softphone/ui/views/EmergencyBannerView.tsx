@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { softphoneGlyphs } from '../../core/icons';
 import { emergencyAddressLine, normalizeStateCode } from '../../core/emergency-address-form';
 import { useEmergencyChoices } from '../../hooks/useEmergencyChoices';
+import { useStatusMenuOpen } from './StatusMenuGroup';
 import { Glyph } from '../../../call-ui/Glyph';
 import { DEFAULT_SCOPE, type SoftphoneViewChrome } from './types';
 import type { EmergencyAddress, EmergencyAddressInput } from '@dialstack/sdk-webrtc';
@@ -51,7 +52,7 @@ export const EmergencyBannerView: React.FC<EmergencyBannerViewProps> = ({
   scope = DEFAULT_SCOPE,
   t,
 }) => {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useStatusMenuOpen('emergency', defaultExpanded, submitting);
   const [addingNew, setAddingNew] = useState(defaultAddingNew);
   const [form, setForm] = useState<EmergencyAddressInput>(EMPTY_FORM);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -68,6 +69,17 @@ export const EmergencyBannerView: React.FC<EmergencyBannerViewProps> = ({
   const { current, choices, label, removingId, removePending, removeError } = choiceState;
   const resetChoices = choiceState.reset;
 
+  // Another status menu opening closes this one from outside: start the next
+  // open fresh, as close() would have.
+  const [wasExpanded, setWasExpanded] = useState(expanded);
+  if (wasExpanded !== expanded) {
+    setWasExpanded(expanded);
+    if (!expanded) {
+      setAddingNew(false);
+      resetChoices();
+    }
+  }
+
   const close = useCallback(
     (refocus: boolean) => {
       setExpanded(false);
@@ -75,7 +87,7 @@ export const EmergencyBannerView: React.FC<EmergencyBannerViewProps> = ({
       resetChoices();
       if (refocus) toggleRef.current?.focus();
     },
-    [resetChoices]
+    [resetChoices, setExpanded]
   );
 
   // Change mode is opened on purpose and has nothing to finish, so Escape and a

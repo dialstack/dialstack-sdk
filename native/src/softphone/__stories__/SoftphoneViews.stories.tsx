@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import React, { useMemo } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { DialPadView } from '../views/DialPadView';
+import { DoNotDisturbButtonView } from '../views/DoNotDisturbButtonView';
 import { EmergencyBannerView } from '../views/EmergencyBannerView';
 import { IncomingCallCardView } from '../views/IncomingCallCardView';
 import { OngoingCallView } from '../views/OngoingCallView';
@@ -135,6 +136,41 @@ const confirmedPill = (
     onRemove: async () => {},
     ...over,
   });
+
+const dnd = (
+  palette: Palette,
+  over: Partial<React.ComponentProps<typeof DoNotDisturbButtonView>> = {}
+) => (
+  <DoNotDisturbButtonView
+    palette={palette}
+    t={t}
+    user={false}
+    device={false}
+    onSetUser={noop}
+    onSetDevice={noop}
+    {...over}
+  />
+);
+
+// The drop-in's status row: the emergency pill and the Do Not Disturb pill.
+const StatusCluster: React.FC<{ palette: Palette; children: React.ReactNode }> = ({
+  palette,
+  children,
+}) => {
+  const { roomy } = useRoomyHost();
+  const styles = useMemo(() => makeStyles(palette, !roomy), [palette, roomy]);
+  return <View style={styles.statusCluster}>{children}</View>;
+};
+
+const withDnd = (
+  palette: Palette,
+  over: Partial<React.ComponentProps<typeof DoNotDisturbButtonView>> = {}
+) => (
+  <StatusCluster palette={palette}>
+    {confirmedPill(palette)}
+    {dnd(palette, over)}
+  </StatusCluster>
+);
 
 const incoming = (
   palette: Palette,
@@ -277,6 +313,29 @@ const Grid: React.FC<{ palette: Palette; size?: HostSize }> = ({ palette, size }
       {pad(palette, { connection: 'disconnected' })}
     </SoftphoneFrame>
 
+    <SoftphoneFrame label="dial · dnd off" palette={palette} size={size}>
+      {pad(palette, { statusSlot: withDnd(palette) })}
+    </SoftphoneFrame>
+    <SoftphoneFrame label="dial · dnd this device" palette={palette} size={size}>
+      {pad(palette, { statusSlot: withDnd(palette, { device: true }) })}
+    </SoftphoneFrame>
+    <SoftphoneFrame label="dial · dnd all devices" palette={palette} size={size}>
+      {pad(palette, { statusSlot: withDnd(palette, { user: true }) })}
+    </SoftphoneFrame>
+    <SoftphoneFrame label="dial · dnd both" palette={palette} size={size}>
+      {pad(palette, { statusSlot: withDnd(palette, { user: true, device: true }) })}
+    </SoftphoneFrame>
+    <SoftphoneFrame label="dial · dnd · prompt" palette={palette} size={size}>
+      {pad(palette, {
+        statusSlot: (
+          <StatusCluster palette={palette}>
+            {emergency(palette)}
+            {dnd(palette, { device: true })}
+          </StatusCluster>
+        ),
+      })}
+    </SoftphoneFrame>
+
     <SoftphoneFrame label="incoming · named" palette={palette} size={size}>
       {incoming(palette)}
     </SoftphoneFrame>
@@ -294,6 +353,12 @@ const Grid: React.FC<{ palette: Palette; size?: HostSize }> = ({ palette, size }
     </SoftphoneFrame>
     <SoftphoneFrame label="incoming · compact" palette={palette} size={size}>
       {incoming(palette, { compact: true })}
+    </SoftphoneFrame>
+    <SoftphoneFrame label="incoming · through dnd" palette={palette} size={size}>
+      {incoming(palette, { bypassNote: t('doNotDisturbBypassEmergency') })}
+    </SoftphoneFrame>
+    <SoftphoneFrame label="incoming · compact · through dnd" palette={palette} size={size}>
+      {incoming(palette, { compact: true, bypassNote: t('doNotDisturbBypassEmergency') })}
     </SoftphoneFrame>
 
     <SoftphoneFrame label="outgoing · ringing" palette={palette} size={size}>
@@ -412,6 +477,59 @@ export const EmergencyRemoving: Story = {
         statusSlot: confirmedPill(lightPalette, {
           defaultOpen: true,
           defaultRemovingId: OTHER_ADDRESS.id,
+        }),
+      })}
+    </SoftphoneFrame>
+  ),
+};
+
+// The Do Not Disturb sheet: two independent switches, here both on.
+export const DoNotDisturbBoth: Story = {
+  render: () => (
+    <SoftphoneFrame label="dial · dnd open · both" palette={lightPalette}>
+      {pad(lightPalette, {
+        statusSlot: withDnd(lightPalette, { user: true, device: true, defaultOpen: true }),
+      })}
+    </SoftphoneFrame>
+  ),
+};
+
+export const DoNotDisturbOff: Story = {
+  render: () => (
+    <SoftphoneFrame label="dial · dnd open · off" palette={lightPalette}>
+      {pad(lightPalette, { statusSlot: withDnd(lightPalette, { defaultOpen: true }) })}
+    </SoftphoneFrame>
+  ),
+};
+
+// Before the phone knows the user's setting, its switch waits.
+export const DoNotDisturbUserUnknown: Story = {
+  render: () => (
+    <SoftphoneFrame label="dial · dnd open · user unknown" palette={lightPalette}>
+      {pad(lightPalette, {
+        statusSlot: withDnd(lightPalette, { user: null, device: true, defaultOpen: true }),
+      })}
+    </SoftphoneFrame>
+  ),
+};
+
+export const DoNotDisturbSaving: Story = {
+  render: () => (
+    <SoftphoneFrame label="dial · dnd open · saving" palette={lightPalette}>
+      {pad(lightPalette, {
+        statusSlot: withDnd(lightPalette, { userPending: true, defaultOpen: true }),
+      })}
+    </SoftphoneFrame>
+  ),
+};
+
+export const DoNotDisturbError: Story = {
+  render: () => (
+    <SoftphoneFrame label="dial · dnd open · error" palette={lightPalette}>
+      {pad(lightPalette, {
+        statusSlot: withDnd(lightPalette, {
+          userError: t('doNotDisturbSaveFailed'),
+          defaultOpen: true,
         }),
       })}
     </SoftphoneFrame>

@@ -1,10 +1,10 @@
 'use client';
 
 // Modular flow: the SAME pieces the batteries-included `<Softphone />` is built
-// from — `DialPad`, `OngoingCall`, `IncomingStack`, `EmergencyBanner` —
-// hand-composed into a bespoke, two-column layout, with a custom header driven
-// by the accessor hooks
-// (`useSoftphone`, `useActiveCall`, `useIncomingCall`, `useCallDuration`). It
+// from — `DialPad`, `OngoingCall`, `IncomingStack`, `EmergencyBanner`,
+// `DoNotDisturbMenu` — hand-composed into a bespoke, two-column layout, with a
+// custom header driven by the accessor hooks (`useSoftphone`, `useActiveCall`,
+// `useIncomingCall`, `useCallDuration`, `useDoNotDisturb`). It
 // runs inside the SAME `<SoftphoneProvider>` as the batteries flow (owned by
 // `page.tsx`), so switching between the two never reconnects.
 //
@@ -13,11 +13,13 @@ import {
   callPeerName,
   callPeerNumber,
   DialPad,
+  DoNotDisturbMenu,
   EmergencyBanner,
   IncomingStack,
   OngoingCall,
   useActiveCall,
   useCallDuration,
+  useDoNotDisturb,
   useIncomingCall,
   useSoftphone,
 } from '@dialstack/sdk-react/softphone';
@@ -26,10 +28,14 @@ import styles from './modular.module.css';
 export const ModularFlow: React.FC = () => (
   <div className={styles.workspace}>
     <ModularHeader />
-    {/* The E911 prompt is a standalone piece now — the batteries flow bundles it
-        inside the dial pad, but here we hoist it to the top of the workspace to
-        show it's fully decoupled. It self-hides once a location is bound. */}
-    <EmergencyBanner />
+    {/* The emergency location and Do Not Disturb pills are standalone pieces:
+        the batteries flow puts them over the dial pad, but here we hoist them
+        to the top of the workspace to show they're fully decoupled. Both hide
+        while disconnected or during a call. */}
+    <div className={styles.pills}>
+      <EmergencyBanner />
+      <DoNotDisturbMenu />
+    </div>
     <div className={styles.columns}>
       {/* Left column: the dial pad is always mounted — placing a call while one
           is active holds the current call (the provider handles the switch).
@@ -57,6 +63,14 @@ const ModularHeader: React.FC = () => {
   const { activeCall } = useActiveCall();
   const incoming = useIncomingCall();
   const duration = useCallDuration(activeCall);
+  // Read-only here: the menu above changes it, but any control can call
+  // `setUser` / `setDevice`.
+  const doNotDisturb = useDoNotDisturb();
+  const dnd = doNotDisturb.user
+    ? 'DND · all devices'
+    : doNotDisturb.device
+      ? 'DND · this device'
+      : null;
 
   const line = activeCall
     ? `${callPeerName(activeCall) ?? callPeerNumber(activeCall)} · ${duration}`
@@ -68,6 +82,7 @@ const ModularHeader: React.FC = () => {
     <div className={styles.header}>
       <span className={`${styles.connDot} ${styles[`conn_${connection}`] ?? ''}`} />
       <span className={styles.connLabel}>{connection}</span>
+      {dnd && <span className={styles.dndBadge}>{dnd}</span>}
       <span className={styles.headerLine}>{line}</span>
     </div>
   );

@@ -138,6 +138,25 @@ export const en = {
     emergencyRemoveInUse: "This address is in use and can't be removed.",
     emergencyKeep: 'Keep',
     emergencyClose: 'Close',
+    // Do not disturb: one for all the user's devices, one for this softphone only.
+    doNotDisturb: 'Do not disturb',
+    // The dial screen's indicator, spelled out for its tooltip and screen readers.
+    doNotDisturbOnAllDevices: 'Do not disturb · all devices',
+    doNotDisturbOnDevice: 'Do not disturb · this device',
+    // The indicator's short word beside the moon, when the dial screen has room.
+    doNotDisturbPillAll: 'All',
+    doNotDisturbPillDevice: 'Device',
+    doNotDisturbAllDevices: 'All my devices',
+    doNotDisturbAllDevicesHint:
+      "None of your phones ring, and others see you're on Do not disturb.",
+    doNotDisturbThisDevice: 'This device only',
+    doNotDisturbThisDeviceHint: 'Only this softphone stays silent. Your other phones still ring.',
+    doNotDisturbSaving: 'Saving…',
+    doNotDisturbSaveFailed: "Couldn't change Do not disturb. Try again.",
+    doNotDisturbClose: 'Close',
+    // On an incoming call that rings although Do not disturb is on.
+    doNotDisturbBypassEmergency: 'Ringing through Do not disturb: you recently called 9-1-1.',
+    doNotDisturbBypass: 'Ringing through Do not disturb.',
   },
   aiAgent: {
     loading: 'Loading Managed VoiceAI agent…',

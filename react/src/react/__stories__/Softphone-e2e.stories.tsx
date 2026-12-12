@@ -193,3 +193,24 @@ export const ChangeEmergencyLocation: Story = {
     expect(canvas.getByText('Used for calls from here')).toBeInTheDocument();
   },
 };
+
+/** Both Do Not Disturb switches, and a change made elsewhere showing up. */
+export const DoNotDisturb: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await connected(canvas);
+
+    await userEvent.click(await canvas.findByRole('button', { name: 'Do not disturb' }));
+    await userEvent.click(canvas.getByRole('switch', { name: /This device only/ }));
+    await canvas.findByRole('button', { name: 'Do not disturb · this device' });
+
+    await userEvent.click(canvas.getByRole('switch', { name: /All my devices/ }));
+    await canvas.findByRole('button', { name: 'Do not disturb · all devices' });
+    expect(canvas.getByRole('switch', { name: /This device only/ })).toBeChecked();
+
+    // Turned off from a desk phone: the pill falls back to this device's.
+    await currentController!.current!.setDoNotDisturb({ enabled: false, scope: 'user' });
+    await canvas.findByRole('button', { name: 'Do not disturb · this device' });
+    expect(canvas.getByRole('switch', { name: /All my devices/ })).not.toBeChecked();
+  },
+};

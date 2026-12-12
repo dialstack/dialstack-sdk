@@ -5,6 +5,7 @@ import { buildSoftphoneStyles } from '../softphone/core/styles';
 import { resolveSoftphonePalette, softphoneDimensions } from '../softphone/core/theme';
 import { formatDisplayNumber, type DirectoryContact } from '../softphone/core/view-model';
 import { DialPadView } from '../softphone/ui/views/DialPadView';
+import { DoNotDisturbMenuView } from '../softphone/ui/views/DoNotDisturbMenuView';
 import { EmergencyBannerView } from '../softphone/ui/views/EmergencyBannerView';
 import { IncomingCallCardView } from '../softphone/ui/views/IncomingCallCardView';
 import { OngoingCallView } from '../softphone/ui/views/OngoingCallView';
@@ -218,12 +219,30 @@ const confirmedPill = (over: Partial<React.ComponentProps<typeof EmergencyBanner
     ...over,
   });
 
+const dnd = (over: Partial<React.ComponentProps<typeof DoNotDisturbMenuView>> = {}) => (
+  <DoNotDisturbMenuView
+    user={false}
+    device={false}
+    onSetUser={noop}
+    onSetDevice={noop}
+    t={t}
+    {...over}
+  />
+);
+
+// The drop-in's dial screen: the status row's pills over the dial pad.
 const dialScreen = (
   banner: React.ReactNode,
-  over: Partial<React.ComponentProps<typeof DialPadView>> = {}
+  over: Partial<React.ComponentProps<typeof DialPadView>> = {},
+  doNotDisturb: React.ReactNode = null
 ) => (
   <div className={`${DEFAULT_SCOPE} ds-dial-screen`}>
-    {banner}
+    <div className="ds-dial-status">
+      <div className="ds-dial-status-row">
+        {banner}
+        {doNotDisturb}
+      </div>
+    </div>
     {dial(over)}
   </div>
 );
@@ -383,6 +402,49 @@ const AllCells: React.FC = () => (
         canCall: true,
       })}
     </Cell>
+    <Cell label="dial · dnd off">{dialScreen(confirmedPill(), {}, dnd())}</Cell>
+    <Cell label="dial · dnd this device">
+      {dialScreen(confirmedPill(), {}, dnd({ device: true }))}
+    </Cell>
+    <Cell label="dial · dnd all devices">
+      {dialScreen(confirmedPill(), {}, dnd({ user: true }))}
+    </Cell>
+    <Cell label="dial · dnd both">
+      {dialScreen(confirmedPill(), {}, dnd({ user: true, device: true }))}
+    </Cell>
+    <Cell label="dial · dnd · long address">
+      {dialScreen(
+        confirmedPill({
+          savedAddresses: [LONG_ADDRESS, SAVED_ADDRESS],
+          currentId: LONG_ADDRESS.id,
+        }),
+        {},
+        dnd({ user: true })
+      )}
+    </Cell>
+    <Cell label="dial · dnd · e911 prompt">
+      {dialScreen(emergency(), {}, dnd({ device: true }))}
+    </Cell>
+    <Cell label="dial · dnd · no e911">{dialScreen(null, {}, dnd({ device: true }))}</Cell>
+    <Cell label="dial · dnd open · off">
+      {dialScreen(confirmedPill(), {}, dnd({ defaultOpen: true }))}
+    </Cell>
+    <Cell label="dial · dnd open · both">
+      {dialScreen(confirmedPill(), {}, dnd({ user: true, device: true, defaultOpen: true }))}
+    </Cell>
+    <Cell label="dial · dnd open · user unknown">
+      {dialScreen(confirmedPill(), {}, dnd({ user: null, device: true, defaultOpen: true }))}
+    </Cell>
+    <Cell label="dial · dnd open · saving">
+      {dialScreen(confirmedPill(), {}, dnd({ userPending: true, defaultOpen: true }))}
+    </Cell>
+    <Cell label="dial · dnd open · error">
+      {dialScreen(
+        confirmedPill(),
+        {},
+        dnd({ userError: defaultLocale.softphone.doNotDisturbSaveFailed, defaultOpen: true })
+      )}
+    </Cell>
     <Cell label="dial · connecting">{dial({ connection: 'connecting' })}</Cell>
     <Cell label="dial · reconnecting">{dial({ connection: 'reconnecting' })}</Cell>
     <Cell label="dial · disconnected">{dial({ connection: 'disconnected' })}</Cell>
@@ -405,6 +467,15 @@ const AllCells: React.FC = () => (
       {incoming({ name: 'Bartholomew Featherstonehaugh-Cholmondeley', avatar: { initials: 'BF' } })}
     </Cell>
     <Cell label="incoming · compact">{incoming({ compact: true })}</Cell>
+    <Cell label="incoming · through dnd">
+      {incoming({ bypassNote: defaultLocale.softphone.doNotDisturbBypassEmergency })}
+    </Cell>
+    <Cell label="incoming · compact · through dnd">
+      {incoming({
+        compact: true,
+        bypassNote: defaultLocale.softphone.doNotDisturbBypassEmergency,
+      })}
+    </Cell>
     <Cell label="incoming · verified caller">{incoming({ verification: 'verified' })}</Cell>
     <Cell label="incoming · caller id failed">{incoming({ verification: 'failed' })}</Cell>
 

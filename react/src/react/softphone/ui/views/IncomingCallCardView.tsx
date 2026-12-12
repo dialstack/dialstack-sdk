@@ -13,6 +13,8 @@ export interface IncomingCallCardViewProps extends Pick<SoftphoneViewChrome, 't'
   avatar?: PeerSummary['avatar'];
   verification?: PeerSummary['verification'];
   compact?: boolean;
+  /** Why this call rings although Do Not Disturb is on, or null. */
+  bypassNote?: string | null;
   onAnswer: () => void;
   onDecline: () => void;
 }
@@ -23,6 +25,7 @@ export const IncomingCallCardView: React.FC<IncomingCallCardViewProps> = ({
   avatar,
   verification,
   compact = false,
+  bypassNote = null,
   onAnswer,
   onDecline,
   t,
@@ -38,11 +41,13 @@ export const IncomingCallCardView: React.FC<IncomingCallCardViewProps> = ({
         </div>
         {number && <div className="ds-peer-number">{number}</div>}
         <div className="ds-callstate">
-          <div className="ds-incoming-label">{t('incomingCall')}</div>
+          {/* The compact card has one line for it, and the reason matters more. */}
+          {!(compact && bypassNote) && <div className="ds-incoming-label">{t('incomingCall')}</div>}
           <span className="ds-duration" aria-hidden="true">
             {' '}
           </span>
         </div>
+        {bypassNote && <div className="ds-incoming-bypass">{bypassNote}</div>}
       </div>
       {!compact && <ControlsSlot />}
 

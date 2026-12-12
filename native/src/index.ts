@@ -28,11 +28,13 @@ export {
   useActiveCall,
   useIncomingCall,
   useAudioOutput,
+  useDoNotDisturb,
 } from './SoftphoneProvider';
 export type {
   SoftphoneProviderProps,
   SoftphoneContextValue,
   ConnectionState,
+  UseDoNotDisturb,
 } from './SoftphoneProvider';
 
 export { Softphone } from './softphone/Softphone';
@@ -42,6 +44,7 @@ export type { DialPadProps } from './softphone/DialPad';
 export { IncomingCall } from './softphone/IncomingCall';
 export { OngoingCall } from './softphone/OngoingCall';
 export { EmergencyBanner } from './softphone/EmergencyBanner';
+export { DoNotDisturbButton } from './softphone/DoNotDisturbButton';
 
 // The persistence adapter interface the host implements for the required
 // `storage` prop.

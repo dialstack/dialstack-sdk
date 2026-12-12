@@ -47,7 +47,8 @@ export function Glyph({
   color: string;
 }): React.JSX.Element {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    // Never squeezed by a truncating label beside it.
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color} style={{ flexShrink: 0 }}>
       <Path d={glyph.path} transform={glyph.transform} />
     </Svg>
   );
@@ -709,6 +710,14 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
     incomingCardInfo: { minHeight: 72, justifyContent: 'center', flex: 1, minWidth: 0, gap: 2 },
     incomingCardInfoCompact: { minHeight: 0 },
     incomingLabelCompact: { textAlign: 'left', fontSize: 11 },
+    incomingBypass: {
+      textAlign: 'center',
+      fontSize: 12,
+      fontWeight: '600',
+      color: p.warning,
+      marginTop: 6,
+    },
+    incomingBypassCompact: { textAlign: 'left', fontSize: 11, marginTop: 0 },
     incomingCardCompact: {
       flexDirection: 'row',
       flexGrow: 0,
@@ -727,7 +736,7 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       width: 'auto',
       paddingHorizontal: 0,
       gap: 8,
-      flex: 0,
+      flexGrow: 0,
       flexShrink: 0,
       justifyContent: 'flex-end',
       marginTop: 0,
@@ -741,7 +750,43 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
 
     // A pill in the connection chip's row (the chip shows only while not
     // connected, the pill only while connected), so it costs no keypad height.
-    e911: { alignSelf: 'center', maxWidth: '100%', flexShrink: 0 },
+    e911: { alignSelf: 'center', maxWidth: '100%', flexShrink: 1, minWidth: 0 },
+    // The emergency and Do Not Disturb pills side by side; the address gives way.
+    statusCluster: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      maxWidth: '100%',
+    },
+    dndToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: p.border,
+      backgroundColor: p.surface,
+      paddingVertical: fs(4, 2),
+      paddingHorizontal: fs(10, 7),
+    },
+    dndToggleOn: { borderColor: p.accent },
+    dndToggleText: { color: p.accent, fontSize: fs(12, 10), fontWeight: '600' },
+    dndRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: p.border,
+      borderRadius: 12,
+      backgroundColor: p.background,
+    },
+    dndRowText: { flex: 1, gap: 2 },
+    dndLabel: { fontSize: 15, fontWeight: '600', color: p.text },
+    dndHint: { fontSize: 13, color: p.textSecondary },
+    dndStatus: { fontSize: 13, color: p.textSecondary, marginTop: -6 },
+    dndError: { fontSize: 13, color: p.danger, marginTop: -6 },
     e911Toggle: {
       flexDirection: 'row',
       alignItems: 'center',

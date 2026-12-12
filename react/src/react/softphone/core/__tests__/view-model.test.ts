@@ -27,6 +27,8 @@ import {
   matchDirectoryByNumber,
   currentContact,
   effectivePresence,
+  doNotDisturbIndicator,
+  doNotDisturbBypassNoteKey,
   accountDirectoryContacts,
   mergeDirectories,
   nameDirectoryOf,
@@ -665,6 +667,39 @@ describe('directory presence', () => {
     expect(effectivePresence('on_call', true)).toBe('dnd');
     expect(effectivePresence('offline', true)).toBe('offline');
     expect(effectivePresence('on_call', false)).toBe('on_call');
+  });
+});
+
+describe('doNotDisturbIndicator', () => {
+  it('prefers all devices, then this device', () => {
+    expect(doNotDisturbIndicator({ user: true, device: true })).toBe('all');
+    expect(doNotDisturbIndicator({ user: true, device: false })).toBe('all');
+    expect(doNotDisturbIndicator({ user: false, device: true })).toBe('device');
+    expect(doNotDisturbIndicator({ user: null, device: true })).toBe('device');
+    expect(doNotDisturbIndicator({ user: false, device: false })).toBeNull();
+    expect(doNotDisturbIndicator({ user: null, device: false })).toBeNull();
+  });
+});
+
+describe('doNotDisturbBypassNoteKey', () => {
+  const emergency = { reason: 'emergency_callback_window' };
+
+  it('explains a ring-through only while some DND is on', () => {
+    expect(doNotDisturbBypassNoteKey(emergency, { user: false, device: true })).toBe(
+      'doNotDisturbBypassEmergency'
+    );
+    expect(doNotDisturbBypassNoteKey(emergency, { user: true, device: false })).toBe(
+      'doNotDisturbBypassEmergency'
+    );
+    expect(doNotDisturbBypassNoteKey(emergency, { user: false, device: false })).toBeNull();
+    expect(doNotDisturbBypassNoteKey(emergency, { user: null, device: false })).toBeNull();
+  });
+
+  it('has a generic note for reasons it does not know, and none without a bypass', () => {
+    expect(doNotDisturbBypassNoteKey({ reason: 'later' }, { user: true, device: false })).toBe(
+      'doNotDisturbBypass'
+    );
+    expect(doNotDisturbBypassNoteKey(null, { user: true, device: true })).toBeNull();
   });
 });
 
