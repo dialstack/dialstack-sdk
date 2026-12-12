@@ -9,6 +9,9 @@ const FULL_KEY = Math.round(softphoneDimensions.keyMaxSize * 1.1);
 const GAP_RATIO = softphoneDimensions.keyGap / FULL_KEY;
 // The `compact` cap, also tier-independent (it matches keyCompact at full size).
 const COMPACT_KEY = 76;
+// The smallest key worth drawing: a host too short for four rows of these lets
+// the pad overflow rather than shrink the keys to nothing.
+const MIN_KEY = 40;
 
 export interface KeypadViewProps {
   styles: ReturnType<typeof makeStyles>;
@@ -36,7 +39,10 @@ export function KeypadView({
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const keyMax = compact ? Math.min(COMPACT_KEY, FULL_KEY) : FULL_KEY;
   const size = box
-    ? Math.floor(Math.min(keyMax, box.w / (3 + 2 * GAP_RATIO), box.h / (4 + 3 * GAP_RATIO)))
+    ? Math.max(
+        MIN_KEY,
+        Math.floor(Math.min(keyMax, box.w / (3 + 2 * GAP_RATIO), box.h / (4 + 3 * GAP_RATIO)))
+      )
     : undefined;
   const gap = size !== undefined ? Math.round(size * GAP_RATIO) : undefined;
 
@@ -81,9 +87,6 @@ export function KeypadView({
                 styles.key,
                 compact && styles.keyCompact,
                 size !== undefined && {
-                  flexGrow: 0,
-                  flexShrink: 0,
-                  flexBasis: 'auto',
                   width: size,
                   height: size,
                   maxWidth: size,

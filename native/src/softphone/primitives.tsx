@@ -287,7 +287,6 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       gap: 8,
       flexGrow: 1,
       flexShrink: 1,
-      flexBasis: 'auto',
     },
     destination: {
       flex: 1,
@@ -309,15 +308,16 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       gap: D.keyGap,
       flexGrow: 1,
       flexShrink: 1,
-      flexBasis: 'auto',
       justifyContent: 'center',
       maxWidth: KEY_MAX * 3 + D.keyGap * 2,
       width: '100%',
       alignSelf: 'center',
     },
     keyRow: { flexDirection: 'row', justifyContent: 'space-between', gap: D.keyGap, flexShrink: 1 },
+    // No `flex`: Yoga reads `flex: 1` as a zero basis even under an explicit
+    // `flexBasis: 'auto'`, so the keys collapse once their row has a width.
+    // KeypadView gives each key its size instead.
     key: {
-      flex: 1,
       aspectRatio: 1,
       maxWidth: KEY_MAX,
       maxHeight: KEY_MAX,
@@ -351,7 +351,6 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       paddingTop: fs(8, 4),
       flexGrow: 0,
       flexShrink: 0,
-      flexBasis: 'auto',
     },
     // Decline and Answer sit out toward the edges, as on the native call screen.
     // The card centres its children, so the row must take the width itself: shrunk
@@ -408,7 +407,6 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       justifyContent: 'center',
       flexGrow: 1,
       flexShrink: 1,
-      flexBasis: 'auto',
       minHeight: 72,
       gap: 4,
       alignSelf: 'stretch',
@@ -491,7 +489,6 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
     peerCompact: {
       flexGrow: 1,
       flexShrink: 1,
-      flexBasis: 'auto',
       minHeight: 0,
       justifyContent: 'flex-end',
     },
@@ -499,7 +496,6 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
     dialPanel: {
       flexGrow: 1,
       flexShrink: 1,
-      flexBasis: 'auto',
       minHeight: 0,
       gap: fs(10, 6),
       width: '100%',
@@ -717,7 +713,6 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       flexDirection: 'row',
       flexGrow: 0,
       flexShrink: 0,
-      flexBasis: 'auto',
       alignSelf: 'stretch',
       alignItems: 'center',
       gap: 12,
@@ -734,7 +729,6 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       gap: 8,
       flex: 0,
       flexShrink: 0,
-      flexBasis: 'auto',
       justifyContent: 'flex-end',
       marginTop: 0,
       paddingTop: 0,

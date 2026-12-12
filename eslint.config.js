@@ -149,6 +149,18 @@ export default tseslint.config(
     rules: {
       'react-hooks/refs': 'off',
       'react-hooks/set-state-in-effect': 'off',
+      // Yoga treats an explicit `flexBasis: 'auto'` as unset: under a positive
+      // `flex` it falls back to a zero basis, so it cannot undo `flex: 1` the way
+      // it does in CSS. Stories render through react-native-web, which follows
+      // CSS, so only a device shows the difference.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "Property[key.name='flexBasis'][value.value='auto']",
+          message:
+            "Yoga ignores `flexBasis: 'auto'` (it is the default, and a positive `flex` overrides it). Drop it, or leave `flex` out of the style it was meant to cancel.",
+        },
+      ],
     },
   },
   {
