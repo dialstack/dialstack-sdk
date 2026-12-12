@@ -79,6 +79,14 @@ export type { LocalSearchKind, LocalSearchQuery, SearchRegion } from './utils/nu
 // The days the carrier does not port on, shared so the admin portal and the
 // onboarding portal offer the same port dates.
 export { portingHoliday } from './utils/porting-holidays';
+// The dates call routing closes a schedule on, and the date it reads them in.
+export {
+  holidayCountry,
+  holidayDate,
+  holidayKeys,
+  nextHolidayDate,
+} from './utils/schedule-holiday-calendar';
+export { resolveScheduleTimezone, scheduleLocalDate } from './utils/schedule-time';
 
 // Amounts in the viewer's own convention: CAD is "$" to a Canadian, "CA$" to an American.
 export { defaultMoneyLocale, formatMinuteRate, formatMoney } from './utils/money';

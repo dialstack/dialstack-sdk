@@ -3,6 +3,7 @@ import type { AppearanceOptions, UpdateOptions } from '../types/appearance';
 import type { SearchAvailableNumbersOptions, NumberOrder } from '../types/phone-number-ordering';
 import type { DIDItem, PaginatedResponse } from '../types';
 import { type DialPlan, type Extension } from '../types/dial-plan';
+import type { Schedule, ScheduleUpdateParams } from '../types/schedule';
 import type { CallEventMap, CallEventHandler } from '../types/callbacks';
 import type { ComponentTagName, ComponentElement } from '../types/components';
 import type {
@@ -60,6 +61,21 @@ import {
 } from './mock-data';
 
 const delay = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+
+export const MOCK_SCHEDULE: Schedule = {
+  id: 'sched_01abc',
+  name: 'Business Hours',
+  timezone: 'America/New_York',
+  ranges: [1, 2, 3, 4, 5].map((day) => ({ day, start: '09:00', end: '17:00' })),
+  holidays: [
+    { holiday: 'us_thanksgiving' },
+    { holiday: 'us_christmas_day' },
+    { start: '2026-12-31', end: '2027-01-02', name: 'Inventory' },
+  ],
+  hold: null,
+  created_at: '2026-01-05T15:00:00Z',
+  updated_at: '2026-11-20T15:00:00Z',
+};
 
 const MOCK_DIAL_PLAN_DEFAULT: DialPlan = {
   id: 'dp_01abc',
@@ -617,11 +633,13 @@ export function createMockInstance(
     },
 
     schedules: {
-      retrieve: async (_scheduleId: string) => ({
-        id: 'sched_01abc',
-        name: 'Business Hours',
-      }),
+      retrieve: async (scheduleId: string) => ({ ...MOCK_SCHEDULE, id: scheduleId }),
       list: async () => [],
+      update: async (scheduleId: string, params: ScheduleUpdateParams) => ({
+        ...MOCK_SCHEDULE,
+        ...params,
+        id: scheduleId,
+      }),
     },
 
     ringGroups: {

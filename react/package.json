@@ -75,6 +75,26 @@
         "default": "./dist/ai-agent.cjs"
       }
     },
+    "./schedule-hours": {
+      "import": {
+        "types": "./dist/schedule-hours.d.ts",
+        "default": "./dist/schedule-hours.mjs"
+      },
+      "require": {
+        "types": "./dist/schedule-hours.d.cts",
+        "default": "./dist/schedule-hours.cjs"
+      }
+    },
+    "./schedule-holidays": {
+      "import": {
+        "types": "./dist/schedule-holidays.d.ts",
+        "default": "./dist/schedule-holidays.mjs"
+      },
+      "require": {
+        "types": "./dist/schedule-holidays.d.cts",
+        "default": "./dist/schedule-holidays.cjs"
+      }
+    },
     "./call-logs": {
       "import": {
         "types": "./dist/call-logs.d.ts",
@@ -151,6 +171,12 @@
       ],
       "ai-agent": [
         "./dist/ai-agent.d.ts"
+      ],
+      "schedule-hours": [
+        "./dist/schedule-hours.d.ts"
+      ],
+      "schedule-holidays": [
+        "./dist/schedule-holidays.d.ts"
       ],
       "call-logs": [
         "./dist/call-logs.d.ts"

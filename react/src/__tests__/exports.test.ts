@@ -14,6 +14,8 @@ import * as Softphone from '../softphone';
 import * as DialPlan from '../dial-plan';
 import * as Onboarding from '../onboarding';
 import * as AIAgent from '../ai-agent';
+import * as ScheduleHours from '../schedule-hours';
+import * as ScheduleHolidays from '../schedule-holidays';
 import * as CallLogs from '../call-logs';
 import * as Voicemails from '../voicemails';
 import * as CallHistory from '../call-history';
@@ -40,6 +42,8 @@ describe('the shared root entry', () => {
     ['PhoneNumbers'],
     ['PhoneNumberOrdering'],
     ['AIAgent'],
+    ['ScheduleHours'],
+    ['ScheduleHolidays'],
     ['ToCallBack'],
     ['CallAnalytics'],
     ['DeviceHealth'],
@@ -75,6 +79,8 @@ describe('the per-component entries', () => {
     ['dial-plan', DialPlan, 'DialPlan'],
     ['onboarding', Onboarding, 'OnboardingPortal'],
     ['ai-agent', AIAgent, 'AIAgent'],
+    ['schedule-hours', ScheduleHours, 'ScheduleHours'],
+    ['schedule-holidays', ScheduleHolidays, 'ScheduleHolidays'],
     ['call-logs', CallLogs, 'CallLogs'],
     ['voicemails', Voicemails, 'Voicemails'],
     ['call-history', CallHistory, 'CallHistory'],

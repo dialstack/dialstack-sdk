@@ -67,6 +67,8 @@ describe('pure entry', () => {
 
     const expected = [
       'dialstack-ai-agent',
+      'dialstack-schedule-hours',
+      'dialstack-schedule-holidays',
       'dialstack-call-history',
       'dialstack-call-logs',
       'dialstack-phone-number-ordering',

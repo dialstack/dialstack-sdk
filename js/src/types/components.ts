@@ -14,6 +14,7 @@ import type {
 } from './appearance';
 import type { PhoneNumberOrderingElement } from './phone-number-ordering';
 import type { PhoneNumbersElement } from './phone-numbers';
+import type { HolidayCountry, ScheduleHoliday, TimeRange } from './schedule';
 import type { CallerVerification, LoaderStart, LoadError } from './callbacks';
 import type { DialStackInstanceImpl } from './core';
 import type {
@@ -1000,6 +1001,61 @@ export interface AIAgentElement extends Omit<BaseComponentElement, 'setClasses'>
   setOnRotateSecretRequested: (handler: (() => void | Promise<void>) | undefined) => void;
 }
 
+/** Where a resource editor saves: through the session (`sdk`) or by handing the value to the host (`host`). */
+export type SubmitMode = 'sdk' | 'host';
+
+/**
+ * ScheduleHours component element interface: the weekly hours grid of one
+ * schedule.
+ */
+export interface ScheduleHoursElement extends Omit<BaseComponentElement, 'setClasses'> {
+  /** The schedule to load and save in `sdk` submit mode. */
+  setScheduleId: (scheduleId: string) => void;
+  /** @default 'sdk' */
+  setSubmitMode: (mode: SubmitMode) => void;
+  /** The ranges to edit in `host` submit mode. */
+  setInitialValue: (ranges: TimeRange[]) => void;
+  /**
+   * Called on Save in `host` submit mode with every range; the host persists
+   * them. A rejected promise is shown as a failed save.
+   */
+  setOnSaveRequested: (
+    handler: ((ranges: TimeRange[]) => void | Promise<void>) | undefined
+  ) => void;
+}
+
+/**
+ * ScheduleHolidays component element interface: one schedule's named holidays
+ * and other closed days.
+ */
+export interface ScheduleHolidaysElement extends Omit<BaseComponentElement, 'setClasses'> {
+  /** The schedule to load and save in `sdk` submit mode. */
+  setScheduleId: (scheduleId: string) => void;
+  /** @default 'sdk' */
+  setSubmitMode: (mode: SubmitMode) => void;
+  /** The holidays to edit in `host` submit mode. */
+  setInitialValue: (holidays: ScheduleHoliday[]) => void;
+  /**
+   * Called with every holiday whenever one is saved in `host` submit mode: at
+   * once for a holiday switch, on Save for the calendar and the closed-day
+   * form. The host persists them. A rejected promise is shown as a failed save.
+   */
+  setOnSaveRequested: (
+    handler: ((holidays: ScheduleHoliday[]) => void | Promise<void>) | undefined
+  ) => void;
+  /**
+   * The IANA timezone that decides what "today" is. Defaults to the schedule's,
+   * then the account's in `sdk` mode, and the browser's in `host` mode.
+   */
+  setTimezone: (timezone: string | undefined) => void;
+  /**
+   * Whose holidays to offer. Defaults to the account's country in `sdk` mode;
+   * pass it in `host` mode, where the account isn't read. Without one, the US
+   * holidays are offered.
+   */
+  setCountry: (country: HolidayCountry | undefined) => void;
+}
+
 /**
  * Component tag names for embedded components
  */
@@ -1010,6 +1066,8 @@ export type ComponentTagName =
   | 'phone-number-ordering'
   | 'phone-numbers'
   | 'ai-agent'
+  | 'schedule-hours'
+  | 'schedule-holidays'
   | 'to-call-back'
   | 'call-analytics'
   | 'device-health';
@@ -1024,6 +1082,8 @@ export interface ComponentElement {
   'phone-number-ordering': PhoneNumberOrderingElement;
   'phone-numbers': PhoneNumbersElement;
   'ai-agent': AIAgentElement;
+  'schedule-hours': ScheduleHoursElement;
+  'schedule-holidays': ScheduleHolidaysElement;
   'to-call-back': ToCallBackElement;
   'call-analytics': CallAnalyticsElement;
   'device-health': DeviceHealthElement;

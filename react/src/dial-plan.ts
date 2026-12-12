@@ -19,7 +19,7 @@
  */
 
 export { DialPlan } from './react/DialPlan';
-export type { DialPlanProps } from './react/DialPlan';
+export type { DialPlanProps, DialPlanSavePayload, DialPlanCreatePayload } from './react/DialPlan';
 export type { ListResourcesOptions, ResourceType } from './react/dial-plan/registry-types';
 
 // Dial-plan resource types, so a host can type its own dial-plan state without

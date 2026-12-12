@@ -11,6 +11,7 @@
  * user-controlled values run through `escape()` before interpolation.
  */
 
+import { DirtyState } from './dirty-state';
 import { BaseComponent } from './base-component';
 import type {
   AIAgent as AIAgentData,
@@ -376,6 +377,8 @@ function escape(s: string): string {
  * AIAgentComponent renders a form for editing one AI agent. Emits:
  *   - `dialstack:ai-agent:saved` (CustomEvent<{ agentId }>) on save success
  *   - `dialstack:ai-agent:error` (CustomEvent<{ error: Error }>) on save / load failure
+ *   - `dialstack:ai-agent:dirty-change` (CustomEvent<{ dirty: boolean }>) when the
+ *     form gains or loses unsaved changes
  *
  * Configuration is supported via two equivalent paths so non-React hosts can
  * drop the element in declaratively:
@@ -420,7 +423,16 @@ export class AIAgentComponent extends BaseComponent {
   private saveError: string | null = null;
   private saving: boolean = false;
   private savedAt: number | null = null;
-  private formDirty: boolean = false;
+  private dirtyState = new DirtyState(this, 'dialstack:ai-agent:dirty-change');
+  private formDirtyValue = false;
+  /** Every write tells the host, so it can warn before the user leaves the page. */
+  private get formDirty(): boolean {
+    return this.formDirtyValue;
+  }
+  private set formDirty(dirty: boolean) {
+    this.formDirtyValue = dirty;
+    this.dirtyState.update(dirty);
+  }
   private extensionCheckSeq: number = 0;
   private extensionCheckValue: string | null = null;
   private extensionChecking: boolean = false;

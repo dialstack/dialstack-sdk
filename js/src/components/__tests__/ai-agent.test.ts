@@ -122,6 +122,33 @@ describe('AIAgentComponent', () => {
     expect(el.shadowRoot?.textContent).toContain('Extension number is already in use');
   });
 
+  it('tells the host when the form has unsaved changes', async () => {
+    const { instance } = makeInstance();
+    const el = document.createElement('dialstack-ai-agent') as HTMLElement & {
+      setInstance: (i: DialStackInstanceImpl) => void;
+      setAgentId: (id: string) => void;
+    };
+    const changes: boolean[] = [];
+    el.addEventListener('dialstack:ai-agent:dirty-change', (e) =>
+      changes.push((e as CustomEvent<{ dirty: boolean }>).detail.dirty)
+    );
+    el.setInstance(instance);
+    el.setAgentId('aia_01abc');
+    document.body.appendChild(el);
+    await flush();
+    await flush();
+
+    const name = el.shadowRoot?.querySelector<HTMLInputElement>('[data-field="name"]');
+    if (!name) throw new Error('name field missing');
+    name.value = 'Night Desk';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    el.shadowRoot?.querySelector<HTMLButtonElement>('[data-action="save"]')?.click();
+    await flush();
+    await flush();
+
+    expect(changes).toEqual([true, false]);
+  });
+
   it('keeps privileged scheduling out of default SDK edit saves', async () => {
     const { instance, update } = makeInstance();
     const el = document.createElement('dialstack-ai-agent') as HTMLElement & {

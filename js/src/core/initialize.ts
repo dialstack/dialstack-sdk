@@ -12,6 +12,8 @@ import '../components/call-history';
 import '../components/phone-number-ordering';
 import '../components/phone-numbers';
 import '../components/ai-agent';
+import '../components/schedule-hours';
+import '../components/schedule-holidays';
 import '../components/to-call-back';
 import '../components/call-analytics';
 import '../components/device-health';

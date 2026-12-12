@@ -82,6 +82,7 @@ import type {
   UpdatePhoneNumberRequest,
 } from './phone-numbers';
 import type { AIAgent, UpdateAIAgentRequest } from './ai-agent';
+import type { Schedule, ScheduleUpdateParams } from './schedule';
 import type {
   DECTBase,
   DECTHandset,
@@ -408,9 +409,11 @@ export interface DialPlansResource {
 
 export interface SchedulesResource {
   /** Retrieve a schedule by ID */
-  retrieve(scheduleId: string): Promise<NamedResource>;
+  retrieve(scheduleId: string): Promise<Schedule>;
   /** List schedules: every page, newest first. With `limit`, only the newest `limit`. */
-  list(options?: { limit?: number }): Promise<NamedResource[]>;
+  list(options?: { limit?: number }): Promise<Schedule[]>;
+  /** Update a schedule; fields left out are unchanged. */
+  update(scheduleId: string, params: ScheduleUpdateParams): Promise<Schedule>;
 }
 
 export interface RingGroupsResource {

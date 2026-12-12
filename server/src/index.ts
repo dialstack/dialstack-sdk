@@ -1019,6 +1019,10 @@ export interface AccountSessionCreateParams {
     agreement_acceptance?: ComponentConfig;
     dial_plan?: ComponentConfig;
     ai_agent?: ComponentConfig;
+    /** The ScheduleHours editor: reads and saves one schedule's weekly hours. */
+    schedule_hours?: ComponentConfig;
+    /** The ScheduleHolidays editor: reads and saves one schedule's holidays, and reads the account's country and timezone. */
+    schedule_holidays?: ComponentConfig;
     /** The call activity components: To call back, Call analytics, Device health. */
     to_call_back?: ComponentConfig;
     call_analytics?: ComponentConfig;
@@ -3071,6 +3075,8 @@ export type HolidayKey =
   | 'us_new_years_day'
   | 'us_mlk_day'
   | 'us_presidents_day'
+  | 'us_good_friday'
+  | 'us_easter_sunday'
   | 'us_memorial_day'
   | 'us_juneteenth'
   | 'us_independence_day'
@@ -3084,6 +3090,7 @@ export type HolidayKey =
   | 'us_new_years_eve'
   | 'ca_new_years_day'
   | 'ca_good_friday'
+  | 'ca_easter_sunday'
   | 'ca_easter_monday'
   | 'ca_victoria_day'
   | 'ca_canada_day'

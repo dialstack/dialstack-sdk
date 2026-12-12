@@ -95,6 +95,9 @@ export type {
   CallHistoryElement,
   ComponentTagName,
   ComponentElement,
+  ScheduleHoursElement,
+  ScheduleHolidaysElement,
+  SubmitMode,
   // Named by the React AI-agent form, which builds its fields from this shape.
   AIAgentField,
 } from './components';
@@ -151,6 +154,19 @@ export type {
   PhoneNumbersClasses,
   PhoneNumbersElement,
 } from './phone-numbers';
+
+// Schedule types
+export type {
+  HolidayCountry,
+  HolidayKey,
+  NamedHoliday,
+  OneOffHoliday,
+  Schedule,
+  ScheduleHold,
+  ScheduleHoliday,
+  ScheduleUpdateParams,
+  TimeRange,
+} from './schedule';
 
 // AI agent types
 export type {

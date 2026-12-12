@@ -107,6 +107,7 @@ import type {
 } from '../types/call-activity';
 import { PACKAGE_VERSION } from '../version';
 import type { AIAgent, UpdateAIAgentRequest } from '../types/ai-agent';
+import type { Schedule, ScheduleUpdateParams } from '../types/schedule';
 import type {
   CreateHardwareOrderRequest,
   HardwareCatalogList,
@@ -272,6 +273,12 @@ const SESSION_RETRY_INTERVAL_MS = 1 * 60 * 1000; // 1 minute retry on error
 // rejected secret means the session is dead, not that the connection blipped;
 // retrying with the same secret just loops one failed request per attempt.
 const MAX_STREAM_AUTH_FAILURES = 3;
+/**
+ * How long a write may take before it fails. Writes run one at a time, so a
+ * hung one would hold every later write; a load balancer's default idle
+ * timeout is 60 seconds, so a slower answer is lost anyway.
+ */
+const WRITE_TIMEOUT_MS = 60 * 1000;
 
 /** Canonical mapping from TypeID prefix to API path and routing target type. */
 export const ROUTING_TARGET_TYPES: Record<string, { path: string; type: RoutingTargetType }> = {
@@ -593,6 +600,14 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
   }
 
   /**
+   * The tail of the write queue. Every write this instance makes, from any
+   * component, starts once the one before it has settled, success or not, so
+   * the API sees them in the order the user made them: freeing an extension
+   * on one user and then giving it to another can't arrive reversed.
+   */
+  private lastWrite: Promise<unknown> = Promise.resolve();
+
+  /**
    * Make an authenticated API request. On a 401/403 the cached secret has been
    * rejected (expired or revoked), so drop it, re-fetch a fresh one, and retry
    * once — otherwise a stale secret fails every subsequent call until something
@@ -601,6 +616,43 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
    * retry is safe for non-idempotent verbs.
    */
   async fetchApi(path: string, options: RequestInit = {}): Promise<Response> {
+    const method = (options.method ?? 'GET').toUpperCase();
+    if (method === 'GET' || method === 'HEAD') return this.sendWithRetry(path, options);
+    const write = this.lastWrite.then(() => this.sendWrite(path, options));
+    this.lastWrite = write.catch(() => undefined);
+    return write;
+  }
+
+  /**
+   * A write that fails after WRITE_TIMEOUT_MS instead of waiting forever: every
+   * write behind it in the queue would wait with it.
+   */
+  private async sendWrite(path: string, options: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const callerSignal = options.signal;
+    const forward = () => controller.abort();
+    if (callerSignal?.aborted) controller.abort();
+    callerSignal?.addEventListener('abort', forward);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Rejects on time even if something before the fetch (the session secret) hangs.
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error('The request timed out'));
+      }, WRITE_TIMEOUT_MS);
+    });
+    try {
+      return await Promise.race([
+        this.sendWithRetry(path, { ...options, signal: controller.signal }),
+        timeout,
+      ]);
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', forward);
+    }
+  }
+
+  private async sendWithRetry(path: string, options: RequestInit): Promise<Response> {
     let response = await this.sendApiRequest(path, options);
 
     if (response.status === 401 || response.status === 403) {
@@ -1319,24 +1371,34 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
   };
 
   schedules = {
-    retrieve: async (scheduleId: string): Promise<NamedResource> => {
+    retrieve: async (scheduleId: string): Promise<Schedule> => {
       const response = await this.fetchApi(`/v1/schedules/${scheduleId}`);
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(`Failed to get schedule: ${response.status} ${errorText}`);
+        throw new ApiError(
+          `Failed to get schedule: ${response.status} ${errorText}`,
+          response.status
+        );
       }
-      const data = await response.json();
-      return { id: data.id, name: data.name };
+      return response.json();
     },
-    list: async (options?: { limit?: number }): Promise<NamedResource[]> => {
-      const items = await this.listAll<NamedResource>(
-        '/v1/schedules',
-        listParams(options),
-        'schedules',
-        options?.limit
-      );
-      return items.map((r) => ({ id: r.id, name: r.name }));
+    update: async (scheduleId: string, params: ScheduleUpdateParams): Promise<Schedule> => {
+      const response = await this.fetchApi(`/v1/schedules/${scheduleId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new ApiError(
+          `Failed to update schedule: ${response.status} ${errorText}`,
+          response.status
+        );
+      }
+      return response.json();
     },
+    list: async (options?: { limit?: number }): Promise<Schedule[]> =>
+      this.listAll<Schedule>('/v1/schedules', listParams(options), 'schedules', options?.limit),
   };
 
   ringGroups = {

@@ -8,6 +8,35 @@ import pkg from './package.json' with { type: 'json' };
 
 const production = !process.env.ROLLUP_WATCH;
 
+// rollup-plugin-dts keeps the TypeScript programs it builds in the plugin's closure,
+// and rollup holds every config's plugins until the whole run ends, so each entry's
+// declaration pass stayed in memory: 13 entries ran CI's 1.6 GB heap out. This makes
+// the instance when its build starts and drops it when its bundle closes, so only
+// one entry's programs are ever alive.
+function releasedDts(options) {
+  let inner = null;
+  const delegate =
+    (hook) =>
+    function (...args) {
+      return inner[hook]?.apply(this, args);
+    };
+  return {
+    name: 'dts',
+    options(inputOptions) {
+      inner = dts(options);
+      return inner.options.call(this, inputOptions);
+    },
+    resolveId: delegate('resolveId'),
+    transform: delegate('transform'),
+    outputOptions: delegate('outputOptions'),
+    renderChunk: delegate('renderChunk'),
+    generateBundle: delegate('generateBundle'),
+    closeBundle() {
+      inner = null;
+    },
+  };
+}
+
 // Import .css files as exported strings, including from node_modules.
 //
 // This package needs a bundler for exactly this reason: DialPlan renders into a
@@ -101,6 +130,8 @@ const COMPONENT_ENTRIES = [
   'dial-plan',
   'onboarding',
   'ai-agent',
+  'schedule-hours',
+  'schedule-holidays',
   'call-logs',
   'voicemails',
   'call-history',
@@ -134,8 +165,8 @@ const types = (name) => ({
   ],
   plugins:
     name === 'index'
-      ? [dts({ tsconfig: './tsconfig.json' })]
-      : [providerAsPackageEntry(), dts({ tsconfig: './tsconfig.json' })],
+      ? [releasedDts({ tsconfig: './tsconfig.json' })]
+      : [providerAsPackageEntry(), releasedDts({ tsconfig: './tsconfig.json' })],
 });
 
 const entries = ['index', ...COMPONENT_ENTRIES];

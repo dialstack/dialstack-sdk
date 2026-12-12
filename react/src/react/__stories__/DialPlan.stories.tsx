@@ -78,6 +78,25 @@ export const CreateMode: Story = {
   args: { mode: 'edit' },
 };
 
+/**
+ * Host submit mode: the app supplies the dial plan and persists each save
+ * itself, so the component never loads or writes it through the session.
+ */
+export const HostMode: Story = {
+  args: {
+    mode: 'edit',
+    initialValue: {
+      id: 'dp_host',
+      name: 'After hours',
+      entry_node: 'voicemail_hang_up',
+      nodes: [{ id: 'voicemail_hang_up', type: 'hang_up', config: {} }],
+      created_at: '2026-01-05T15:00:00Z',
+      updated_at: '2026-01-05T15:00:00Z',
+    },
+    onSaveRequested: async (payload) => console.log('Save requested:', payload),
+  },
+};
+
 export const WithCallbacks: Story = {
   args: {
     dialPlanId: 'dp_01abc',

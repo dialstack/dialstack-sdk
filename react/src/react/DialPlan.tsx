@@ -73,9 +73,43 @@ import { formatValidationError } from '../utils/format-validation-error';
 // Types
 // ============================================================================
 
+/** The dial plan a save writes: what `onSaveRequested` receives in host mode. */
+export type DialPlanSavePayload = ReturnType<typeof transformGraphToDialPlan>;
+
+/** What `onCreateRequested` receives in host mode: a save payload plus the new plan's name. */
+export type DialPlanCreatePayload = DialPlanSavePayload & { name: string };
+
 export interface DialPlanProps {
   /** The ID of the dial plan to fetch and display. Omit it in `edit` mode to create a new dial plan. */
   dialPlanId?: string;
+  /**
+   * `sdk` loads the dial plan by `dialPlanId` and saves it through the session.
+   * `host` shows `initialValue` and hands each save to `onSaveRequested`, or to
+   * `onCreateRequested` while the dial plan doesn't exist yet; your app persists it.
+   * @default 'host' when `onSaveRequested` or `onCreateRequested` is set, otherwise 'sdk'
+   */
+  submitMode?: 'sdk' | 'host';
+  /**
+   * The dial plan to show in `host` submit mode. Omit it in `edit` mode to start
+   * a new one from the default template. A new value replaces the graph only
+   * when its `id` or `updated_at` changes, so a refetch doesn't discard edits.
+   */
+  initialValue?: DialPlanData;
+  /**
+   * Called on Save in `host` submit mode for an existing dial plan. Resolve,
+   * optionally with the stored dial plan, once it is saved; a rejection is a
+   * failed save and keeps the edits.
+   */
+  onSaveRequested?: (
+    payload: DialPlanSavePayload
+  ) => void | DialPlanData | Promise<void | DialPlanData>;
+  /**
+   * Called on the first Save in `host` submit mode when there is no dial plan
+   * yet. Resolve with the new dial plan's id; later saves go to `onSaveRequested`.
+   */
+  onCreateRequested?: (
+    payload: DialPlanCreatePayload
+  ) => { dialPlanId: string } | Promise<{ dialPlanId: string }>;
   /**
    * Display mode: 'view' (read-only), 'edit', or 'preview' (static thumbnail)
    * @default 'view'
@@ -91,7 +125,7 @@ export interface DialPlanProps {
   onLoaderEnd?: (dialPlan: DialPlanData) => void;
   /** Callback fired when there's an error */
   onLoadError?: (error: Error) => void;
-  /** Callback fired when the dial plan is saved (edit mode) */
+  /** Callback fired after the dial plan is saved, in either submit mode (edit mode) */
   onSave?: (dialPlan: DialPlanData) => void;
   /** Callback fired when dirty state changes (edit mode) */
   onDirtyChange?: (isDirty: boolean) => void;
@@ -263,6 +297,10 @@ function enrichNodesWithResources(
 const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function DialPlanInner(
   {
     dialPlanId,
+    submitMode,
+    initialValue,
+    onSaveRequested,
+    onCreateRequested,
     mode = 'view',
     locale = defaultDialPlanLocale,
     onNodeClick,
@@ -280,12 +318,15 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
   ref
 ) {
   const { editable, interactive, showChrome } = MODE_CONFIGS[mode];
+  const host = (submitMode ?? (onSaveRequested || onCreateRequested ? 'host' : 'sdk')) === 'host';
   const { dialstack } = useDialstackComponents();
   const reactFlowInstance = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
 
   // Shared state
-  const [isLoading, setIsLoading] = useState(editable ? !!dialPlanId : true);
+  const [isLoading, setIsLoading] = useState(
+    editable ? !!(host ? initialValue : dialPlanId) : true
+  );
   const [loadError, setLoadError] = useState<Error | null>(null);
 
   // Edit-mode state
@@ -299,7 +340,10 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
   // and report success, so Save stays shut until the draft is fixed or the
   // panel goes away.
   const [hasInvalidDraft, setHasInvalidDraft] = useState(false);
+  // Read by load and save, which run outside a render.
+  const isDirtyRef = useRef(false);
   useEffect(() => {
+    isDirtyRef.current = isDirty;
     callbacksRef.current.onDirtyChange?.(isDirty);
   }, [isDirty]);
   const [dialPlanMeta, setDialPlanMeta] = useState<{ id: string; name: string } | null>(null);
@@ -320,6 +364,8 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
     onError,
     onSave,
     onDirtyChange,
+    onSaveRequested,
+    onCreateRequested,
   });
   callbacksRef.current = {
     onLoaderStart,
@@ -328,8 +374,19 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
     onError,
     onSave,
     onDirtyChange,
+    onSaveRequested,
+    onCreateRequested,
   };
+  // Read by the load effect, which reruns on the value's identity fields only.
+  const initialValueRef = useRef(initialValue);
+  initialValueRef.current = initialValue;
+  // The id a host create resolved with, so the next Save updates rather than
+  // creating a second dial plan.
+  const hostCreatedIdRef = useRef<string | null>(null);
   const initialGraphRef = useRef<{ nodes: Node[]; edges: Edge[] } | null>(null);
+  // The id of the plan on screen, so a host's newer value for it can be told
+  // from a switch to another plan.
+  const loadedIdRef = useRef<string | null>(null);
   // The resources resolved at load, kept so an edit can re-derive the display
   // fields that depend on them rather than reverting to the stored config.
   const resourceMapsRef = useRef<ResourceMaps>({
@@ -346,8 +403,22 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
     let cancelled = false;
 
     async function load() {
-      // Edit mode without dialPlanId: create mode with default template
-      if (editable && !dialPlanId) {
+      const hostValue = host ? initialValueRef.current : undefined;
+      // A host refetch of the plan being edited (its own save echoed back, or
+      // another tab's) must not throw away the edit: keep it until it is saved
+      // or cancelled, and take the host's value after that.
+      if (hostValue && isDirtyRef.current && hostValue.id === loadedIdRef.current) return;
+      hostCreatedIdRef.current = null;
+      // Host mode never fetches: until the host's value arrives for an existing
+      // plan, keep the loader up. The blank template would let a Save create a
+      // second plan.
+      if (host && !hostValue && (dialPlanId || !editable)) {
+        setIsLoading(true);
+        setLoadError(null);
+        return;
+      }
+      // Edit mode with nothing to load: create mode with default template
+      if (editable && !(host ? hostValue : dialPlanId)) {
         const { nodes: initNodes, edges: initEdges } = transformDialPlanToGraph(
           { ...defaultDialPlanData, name: locale.status.newDialPlan },
           defaultRegistry
@@ -366,7 +437,7 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
       callbacksRef.current.onLoaderStart?.();
 
       try {
-        const data = await dialstack.dialPlans.retrieve(dialPlanId!);
+        const data = hostValue ?? (await dialstack.dialPlans.retrieve(dialPlanId!));
         if (cancelled) return;
 
         // Resolve referenced resources (schedules, users, extensions)
@@ -384,6 +455,8 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
         setNodes(enrichedNodes as Node[]);
         setEdges(graphEdges);
         initialGraphRef.current = { nodes: enrichedNodes as Node[], edges: graphEdges };
+        loadedIdRef.current = data.id;
+        setIsDirty(false);
         setDialPlanMeta({ id: data.id, name: data.name });
 
         setIsLoading(false);
@@ -403,8 +476,8 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- locale is stable; mode only changes UI, not data
-  }, [dialstack, dialPlanId, setNodes, setEdges]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- locale is stable; mode only changes UI, not data; initialValue is read through its ref
+  }, [dialstack, dialPlanId, setNodes, setEdges, host, initialValue?.id, initialValue?.updated_at]);
 
   // ---- Edit mode: dirty tracking ----
   const updateDirty = useCallback((nextNodes: Node[], nextEdges: Edge[]) => {
@@ -904,14 +977,44 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
   );
 
   // ---- Edit mode: save ----
+  const saveThroughHost = useCallback(
+    async (payload: DialPlanSavePayload): Promise<DialPlanData> => {
+      const { onSaveRequested: save, onCreateRequested: create } = callbacksRef.current;
+      const base = initialValueRef.current;
+      const existingId = hostCreatedIdRef.current ?? base?.id;
+      if (existingId) {
+        if (!save) throw new Error('No onSaveRequested handler in host mode');
+        const stored = await save(payload);
+        return (
+          stored ??
+          ({ ...defaultDialPlanData, ...base, ...payload, id: existingId } as DialPlanData)
+        );
+      }
+      if (!create) throw new Error('No onCreateRequested handler in host mode');
+      const name = locale.status.newDialPlan;
+      const { dialPlanId: id } = await create({ name, ...payload });
+      hostCreatedIdRef.current = id;
+      return { ...defaultDialPlanData, ...payload, name, id } as DialPlanData;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- locale is stable
+    []
+  );
+
   const handleSave = useCallback(async () => {
     try {
+      // Without the host's value an existing plan has nothing to save over, and
+      // saving the blank template would create a second plan.
+      if (host && dialPlanId && !initialValueRef.current) {
+        throw new Error('The dial plan has not loaded yet');
+      }
       const currentNodes = nodesRef.current;
       const currentEdges = edgesRef.current;
       const payload = transformGraphToDialPlan(currentNodes, currentEdges, defaultRegistry);
-      const saved = dialPlanId
-        ? await dialstack.dialPlans.update(dialPlanId, payload)
-        : await dialstack.dialPlans.create({ name: locale.status.newDialPlan, ...payload });
+      const saved = host
+        ? await saveThroughHost(payload)
+        : dialPlanId
+          ? await dialstack.dialPlans.update(dialPlanId, payload)
+          : await dialstack.dialPlans.create({ name: locale.status.newDialPlan, ...payload });
       initialGraphRef.current = { nodes: [...currentNodes], edges: [...currentEdges] };
       setIsDirty(false);
       callbacksRef.current.onDirtyChange?.(false);
@@ -934,7 +1037,7 @@ const DialPlanInner = React.forwardRef<DialPlanHandle, DialPlanProps>(function D
       );
       throw err;
     }
-  }, [dialstack, dialPlanId]);
+  }, [dialstack, dialPlanId, host, saveThroughHost]);
 
   useImperativeHandle(ref, () => ({ save: handleSave, refreshResources }), [
     handleSave,

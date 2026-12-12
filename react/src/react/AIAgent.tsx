@@ -56,6 +56,11 @@ export interface AIAgentProps {
   onRotateSecretRequested?: () => void | Promise<void>;
   /** Optional callback invoked after a successful host-controlled create. */
   onCreated?: (agent: AIAgentHostCreateResult) => void;
+  /**
+   * Called when the editor gains or loses unsaved changes, so your app can
+   * warn before the user leaves the page.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
   /** Optional callback invoked when the load or save call rejects. */
   onError?: (error: Error) => void;
   /** Optional locale for translatable strings (labels, placeholders, errors). */
@@ -93,6 +98,7 @@ export const AIAgent: React.FC<AIAgentProps> = ({
   onRotateSecretRequested,
   onCreated,
   onError,
+  onDirtyChange,
   locale,
   beforeActions,
   className,
@@ -145,12 +151,16 @@ export const AIAgent: React.FC<AIAgentProps> = ({
     el.addEventListener('dialstack:ai-agent:saved', handleSaved);
     el.addEventListener('dialstack:ai-agent:created', handleCreated);
     el.addEventListener('dialstack:ai-agent:error', handleError);
+    const handleDirty = (e: Event) =>
+      onDirtyChange?.((e as CustomEvent<{ dirty: boolean }>).detail.dirty);
+    el.addEventListener('dialstack:ai-agent:dirty-change', handleDirty);
     return () => {
       el.removeEventListener('dialstack:ai-agent:saved', handleSaved);
       el.removeEventListener('dialstack:ai-agent:created', handleCreated);
       el.removeEventListener('dialstack:ai-agent:error', handleError);
+      el.removeEventListener('dialstack:ai-agent:dirty-change', handleDirty);
     };
-  }, [componentInstance, onSaved, onCreated, onError]);
+  }, [componentInstance, onSaved, onCreated, onError, onDirtyChange]);
 
   return (
     <div ref={containerRef} className={className} style={style}>
