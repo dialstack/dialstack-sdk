@@ -27,6 +27,8 @@ export { useCallDuration } from './useCallDuration';
 
 export { useEmergencyBinding, EmergencyAddressInUseError } from './useEmergencyBinding';
 export { useEmergencyChoices } from './useEmergencyChoices';
+export { useEmergencyLocation } from './useEmergencyLocation';
+export type { UseEmergencyLocation } from './useEmergencyLocation';
 export type { UseEmergencyChoices, UseEmergencyChoicesOptions } from './useEmergencyChoices';
 export type {
   UseEmergencyBinding,

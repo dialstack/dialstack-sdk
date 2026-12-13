@@ -138,6 +138,13 @@ export const en = {
     emergencyRemoveInUse: "This address is in use and can't be removed.",
     emergencyKeep: 'Keep',
     emergencyClose: 'Close',
+    // Sharing the device's location instead of confirming an address (mobile).
+    emergencyShareLocation: 'Allow location access',
+    emergencyShareLocationHint:
+      "Let 9-1-1 calls send this phone's precise location, so you never have to confirm an address.",
+    emergencyEnterAddress: 'Enter an address instead',
+    emergencyLocationDenied:
+      'Precise location is off for this app. Turn it on in Settings, or enter an address.',
     // Do not disturb: one for all the user's devices, one for this softphone only.
     doNotDisturb: 'Do not disturb',
     // The dial screen's indicator, spelled out for its tooltip and screen readers.

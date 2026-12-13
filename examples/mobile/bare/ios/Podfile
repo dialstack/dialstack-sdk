@@ -5,8 +5,17 @@ require Pod::Executable.execute_command('node', ['-p',
     {paths: [process.argv[1]]},
   )', __dir__]).strip
 
+# The location permission the SDK asks for on 9-1-1 calls.
+require Pod::Executable.execute_command('node', ['-p',
+  'require.resolve(
+    "react-native-permissions/scripts/setup.rb",
+    {paths: [process.argv[1]]},
+  )', __dir__]).strip
+
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
+
+setup_permissions(['LocationWhenInUse'])
 
 linkage = ENV['USE_FRAMEWORKS']
 if linkage != nil

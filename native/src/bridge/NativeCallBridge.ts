@@ -44,8 +44,17 @@ export interface BridgePhone {
   connect(): Promise<void>;
   disconnect(): void;
   setToken(token: string): void;
-  /** Place an outbound call. The bridge reports it to the OS around this. */
-  call(destination: string): Promise<BridgeCall>;
+  /**
+   * Place an outbound call. The bridge reports it to the OS around this. With
+   * `emergencyDialer: false` the phone does not offer it to its emergency
+   * dialer, which the bridge already did.
+   */
+  call(destination: string, options?: { emergencyDialer?: boolean }): Promise<BridgeCall>;
+  /**
+   * Give an emergency number to the device's own dialer, resolving true when
+   * it took the call. Optional: a phone without one places every call itself.
+   */
+  handOffEmergencyCall?(destination: string): Promise<boolean>;
   on(event: 'connected' | 'reconnected', handler: () => void): void;
   on(event: 'disconnected', handler: (error?: unknown) => void): void;
   on(event: 'reconnecting', handler: (attempt: number, delayMs: number) => void): void;
@@ -361,7 +370,24 @@ export class NativeCallBridge {
    * An OS-initiated dial (`callIntent`) comes through here too, so both
    * directions converge on one path.
    */
-  async call(destination: string, displayName?: string | null): Promise<BridgeCall> {
+  async call(
+    destination: string,
+    displayName?: string | null,
+    options: { emergencyDialer?: boolean } = {}
+  ): Promise<BridgeCall> {
+    // Before anything is reported: an emergency call the device's dialer takes
+    // must never appear to the OS as an internet call of ours. If the dialer
+    // fails, the call goes the ordinary way below, because an emergency call
+    // must connect. `emergencyDialer: false` means the caller already tried it.
+    if (
+      options.emergencyDialer !== false &&
+      (await this.phone.handOffEmergencyCall?.(destination))
+    ) {
+      this.trace(`emergency call to ${destination} handed to the device dialer`);
+      throw Object.assign(new Error('The emergency call was handed to the device dialer'), {
+        code: 'emergency_handed_off',
+      });
+    }
     // Reporting the call to the OS can background the app (some Android skins
     // flash their own call screen), so until it is in `calls` the background
     // handler must still see it as live or it drops the registration mid-dial.
@@ -371,7 +397,8 @@ export class NativeCallBridge {
       const sessionId = await this.os.reportOutgoing({ to: destination, displayName });
       let call: BridgeCall;
       try {
-        call = await this.phone.call(destination);
+        // Tried above (or by our caller): once per dial.
+        call = await this.phone.call(destination, { emergencyDialer: false });
       } catch (err) {
         // The call never left: drop the OS session we opened.
         this.reportEndedReliably(sessionId, 'failed');

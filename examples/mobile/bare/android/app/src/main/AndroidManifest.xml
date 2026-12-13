@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- react-native-webrtc: microphone + audio-session + network state. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Precise location, for 9-1-1 calls the phone's dialer can't take. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- react-native-incall-manager acquires a wake lock while a call is active
@@ -17,6 +20,16 @@
          react-native-incall-manager declares it, so the consuming app must. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- deviceEmergencyDialer asks whether anything opens tel: links before it
+         hands 911 to the phone's dialer. Android 11+ answers only for intents
+         declared here; without it the softphone asks for an emergency address. -->
+    <queries>
+      <intent>
+        <action android:name="android.intent.action.VIEW" />
+        <data android:scheme="tel" />
+      </intent>
+    </queries>
 
     <application
       android:name=".MainApplication"

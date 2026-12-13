@@ -452,9 +452,13 @@ export const BrandedLight: Story = { render: () => <Grid palette={brandedLightPa
 
 export const BrandedDark: Story = { render: () => <Grid palette={brandedDarkPalette} /> };
 
+// The sheet is a full-screen modal outside the phone frame, so these frames
+// fill the viewport: the snapshot then covers the whole sheet, not its top.
+
 export const EmergencyForm: Story = {
+  parameters: { layout: 'fullscreen' },
   render: () => (
-    <SoftphoneFrame label="dial · e911 open" palette={lightPalette}>
+    <SoftphoneFrame label="dial · e911 open" palette={lightPalette} fillViewport>
       {pad(lightPalette, { statusSlot: emergency(lightPalette, { defaultOpen: true }) })}
     </SoftphoneFrame>
   ),
@@ -463,20 +467,37 @@ export const EmergencyForm: Story = {
 // The confirmed pill opens the same sheet in change mode: the address in use
 // marked, the others switchable or removable.
 export const EmergencyChange: Story = {
+  parameters: { layout: 'fullscreen' },
   render: () => (
-    <SoftphoneFrame label="dial · e911 change" palette={lightPalette}>
+    <SoftphoneFrame label="dial · e911 change" palette={lightPalette} fillViewport>
       {pad(lightPalette, { statusSlot: confirmedPill(lightPalette, { defaultOpen: true }) })}
     </SoftphoneFrame>
   ),
 };
 
 export const EmergencyRemoving: Story = {
+  parameters: { layout: 'fullscreen' },
   render: () => (
-    <SoftphoneFrame label="dial · e911 change · removing" palette={lightPalette}>
+    <SoftphoneFrame label="dial · e911 change · removing" palette={lightPalette} fillViewport>
       {pad(lightPalette, {
         statusSlot: confirmedPill(lightPalette, {
           defaultOpen: true,
           defaultRemovingId: OTHER_ADDRESS.id,
+        }),
+      })}
+    </SoftphoneFrame>
+  ),
+};
+
+// On a phone that can share its location, the sheet offers that first.
+export const EmergencyLocationOffer: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: () => (
+    <SoftphoneFrame label="dial · e911 location offer" palette={lightPalette} fillViewport>
+      {pad(lightPalette, {
+        statusSlot: emergency(lightPalette, {
+          defaultOpen: true,
+          onShareLocation: async () => true,
         }),
       })}
     </SoftphoneFrame>

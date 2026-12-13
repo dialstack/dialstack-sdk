@@ -107,6 +107,20 @@ import { mmkvStorage } from './mmkvStorage';
 </SoftphoneProvider>;
 ```
 
+## Emergency calls (911)
+
+The SDK hands emergency calls (911, 112 and the 933 test line) to the phone's
+own dialer by default (`SoftphoneProvider`'s `emergencyDialer`; pass `null` to turn it off), so the cellular network reports the
+caller's location. It asks the OS first whether it can open `tel:` links, and
+`app.json` declares what that question needs: `tel` in iOS's `LSApplicationQueriesSchemes`, and a `tel:` intent in Android's `<queries>` (`plugins/withTelQuery.js`). Without them the OS answers no, and emergency calls go over the internet.
+
+The user can also share the phone's precise location instead of confirming an
+emergency address: the location pill offers it first. The SDK reads the
+location itself with `react-native-permissions` and
+`@react-native-community/geolocation`, which the example installs, and checks
+the permission before every call. It sends the position only with an emergency
+call the dialer didn't take. For the location, it sets `NSLocationWhenInUseUsageDescription`, asks for `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION`, and runs the `react-native-permissions` plugin with `LocationWhenInUse`.
+
 ## Audio & permissions
 
 - **Microphone**: requested on launch (Android `RECORD_AUDIO`; iOS via the first

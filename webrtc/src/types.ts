@@ -135,6 +135,23 @@ export interface PhoneOptions {
    */
   emergencyAddressId?: string;
   /**
+   * The device's own phone dialer, on a mobile phone. When given and
+   * `canDial()` resolves true, `call()` never places an emergency number
+   * (911, 112, 933) over the internet: it calls `dial()` and rejects with
+   * `emergency_handed_off`, because the cellular network reports the caller's
+   * location. If `dial()` throws, the call is placed over the internet after
+   * all, because an emergency call must connect. The React Native SDK passes
+   * one by default.
+   */
+  emergencyDialer?: EmergencyDialer;
+  /**
+   * Reads the device's location, for the location mode that stands in for an
+   * emergency address: the user shares the device's precise location, and an
+   * emergency call carries its position. The React Native SDK provides it;
+   * a browser has none and keeps the emergency address flow.
+   */
+  emergencyLocation?: EmergencyLocationSource;
+  /**
    * Synchronous key/value store used to persist the selected E911 address id
    * across launches. Optional at this layer: it defaults to the platform seam's
    * store — `localStorage` on web, an in-memory (non-persisting) store on React
@@ -273,6 +290,13 @@ export interface CallOptions {
   // Reserved for future use; caller-ID is currently fixed at the
   // billing layer (see webrtc CallCreateMessage doc comment).
   _reserved?: never;
+  /**
+   * Set to `false` when you already gave this dial to
+   * `handOffEmergencyCall()` and it declined, so `call()` places it without
+   * trying the emergency dialer a second time.
+   * @default true
+   */
+  emergencyDialer?: boolean;
 }
 
 export interface PresenceEntry {
@@ -398,6 +422,53 @@ export interface IceServersResponse {
   expires_at: string;
 }
 
+/** An emergency location mode: `'device'` stands in for an emergency address. */
+export type EmergencyLocationMode = 'device' | 'none';
+
+/** A device's position: WGS84 decimal degrees, and the radius in metres its location service reports. */
+export interface DevicePosition {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+}
+
+/**
+ * The device's location service, for `PhoneOptions.emergencyLocation`. Only
+ * precise location counts as permission.
+ */
+export interface EmergencyLocationSource {
+  /** Whether the app may read the precise location now. Never prompts. */
+  hasPermission(): Promise<boolean>;
+  /** Asks the user for precise location (the system prompt). Resolves whether it was granted. */
+  requestPermission(): Promise<boolean>;
+  /**
+   * The device's position for an emergency call: a recent one if the device
+   * has it (up to 60 seconds old), else a fresh fix within about 5 seconds,
+   * else null. Never prompts.
+   */
+  getPosition(): Promise<DevicePosition | null>;
+}
+
+/**
+ * The device's own phone dialer, for `PhoneOptions.emergencyDialer`.
+ */
+export interface EmergencyDialer {
+  /**
+   * Whether this device can place a cellular emergency call through its own
+   * dialer. Asked on each `connect()`, and on the first emergency dial if no
+   * connect has asked yet. A device that can't keeps the emergency address flow.
+   */
+  canDial(): Promise<boolean>;
+  /**
+   * Hand an emergency call to the device's dialer. Resolve once the dialer
+   * has it, and also when the user declined it there (a dismissed "Call
+   * 911?" prompt): that is the user's choice, not a failure. Reject only when
+   * the dialer could not be started; the phone then places the call over the
+   * internet.
+   */
+  dial(number: string): Promise<void>;
+}
+
 export type ClientMessage =
   | {
       type: 'authenticate';
@@ -411,13 +482,20 @@ export type ClientMessage =
     }
   | { type: 'auth.refresh'; req_id?: string; token: string }
   | { type: 'emergency.rebind'; req_id?: string; emergency_address_id: string; anchor?: boolean }
+  | { type: 'emergency.location'; req_id?: string; mode: EmergencyLocationMode }
   // Application-layer liveness probe. Sent by the client to confirm the socket
   // is still alive after the environment resumes from a background throttle —
   // browsers can't send WS control-frame pings from JS, so this is a data frame.
   // The server replies `pong`; it has no other side effect (unlike auth.refresh,
   // it does NOT reset the session expiry timer).
   | { type: 'ping'; req_id?: string }
-  | { type: 'call.create'; req_id?: string; destination: string; sdp: string }
+  | {
+      type: 'call.create';
+      req_id?: string;
+      destination: string;
+      sdp: string;
+      device_position?: DevicePosition;
+    }
   | { type: 'call.answer'; req_id?: string; call_id: string }
   | { type: 'call.reject'; req_id?: string; call_id: string; reason?: RejectReason }
   | { type: 'call.hangup'; req_id?: string; call_id: string }
@@ -437,7 +515,7 @@ export type ClientMessage =
   // From the client, an offer on an established call renegotiates it (an ICE
   // restart after a network change); the server replies with sdp.answer.
   | { type: 'sdp.offer'; req_id?: string; call_id: string; sdp: string }
-  | { type: 'sdp.answer'; call_id: string; sdp: string }
+  | { type: 'sdp.answer'; call_id: string; sdp: string; device_position?: DevicePosition }
   | {
       type: 'ice.candidate';
       call_id: string;
@@ -492,6 +570,7 @@ export type ServerMessage =
   | { type: 'do_not_disturb'; enabled: boolean }
   // Reply to `emergency.rebind`. A `network.changed` precedes it when bound is false.
   | { type: 'emergency.rebound'; req_id?: string | null; bound: boolean }
+  | { type: 'emergency.location.set'; req_id?: string | null; mode: EmergencyLocationMode }
   | {
       type: 'error';
       code: string;
@@ -519,6 +598,8 @@ export type ServerMessage =
       do_not_disturb_bypass?: DoNotDisturbBypass;
       // Present on a call from the public phone network whose carrier gave a verdict.
       caller_verification?: CallerVerification;
+      // True on a click-to-call to an emergency number: answering places it.
+      emergency?: boolean;
     }
   | { type: 'call.answered'; call_id: string; answered_at?: string }
   | { type: 'call.ended'; call_id: string; reason: CallEndReason; duration_seconds: number | null }

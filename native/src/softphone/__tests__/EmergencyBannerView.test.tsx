@@ -66,4 +66,22 @@ describe('native EmergencyBannerView', () => {
     renderBanner({ defaultOpen: true, error: "We couldn't confirm this address" });
     expect(screen.getByText("We couldn't confirm this address")).toBeTruthy();
   });
+
+  it('offers the location first, and enters an address on request', async () => {
+    const onShareLocation = jest.fn(() => Promise.resolve(true));
+    renderBanner({ defaultOpen: true, onShareLocation });
+    expect(screen.queryByText(defaultLocale.softphone.emergencyConfirm)).toBeNull();
+
+    fireEvent.click(screen.getByText(defaultLocale.softphone.emergencyShareLocation));
+    await waitFor(() => expect(onShareLocation).toHaveBeenCalled());
+  });
+
+  it('says why location sharing did not turn on', async () => {
+    renderBanner({ defaultOpen: true, onShareLocation: () => Promise.resolve(false) });
+
+    fireEvent.click(screen.getByText(defaultLocale.softphone.emergencyShareLocation));
+    expect(await screen.findByText(defaultLocale.softphone.emergencyLocationDenied)).toBeTruthy();
+    fireEvent.click(screen.getByText(defaultLocale.softphone.emergencyEnterAddress));
+    expect(screen.getAllByText(defaultLocale.softphone.emergencyConfirm).length).toBeGreaterThan(0);
+  });
 });

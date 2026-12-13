@@ -26,10 +26,12 @@ import {
 } from '../core/view-model';
 import {
   LocalConference,
+  emergencyNumberOf,
   supportsConference,
   type Call,
   type CallEndReason,
   type CallerVerification,
+  type CallOptions,
   type DialStackPhone,
   type DoNotDisturbBypass,
   type PhoneError,
@@ -64,7 +66,7 @@ export interface UseCallsOptions {
    * Places an outbound call and returns the `Call`. Defaults to `phone.call`.
    * `destination` is already sanitized to E.164 / an extension.
    */
-  placeOutbound?: (destination: string) => Promise<Call>;
+  placeOutbound?: (destination: string, options?: CallOptions) => Promise<Call>;
 
   /**
    * Carries out an in-app accept of an incoming call. Defaults to `call.answer()`.
@@ -689,6 +691,15 @@ export function useCalls(
       // feedback (the built-in DialPad can't reach this; its Call button is gated).
       const target = sanitizeOrEmitInvalid(destination, handlers.current.onError);
       if (!target) return;
+      // First, before the connection check and before holding anything: the
+      // device's dialer places an emergency call with or without our socket.
+      // Only for emergency numbers, so an ordinary dial gains no await.
+      const triedDialer = emergencyNumberOf(target) !== null && !!phone?.handOffEmergencyCall;
+      if (triedDialer && (await phone.handOffEmergencyCall(target))) return;
+      // Once per dial: what follows must not offer it to the dialer again.
+      const callOptions: CallOptions | undefined = triedDialer
+        ? { emergencyDialer: false }
+        : undefined;
       if (!phone || connectionRef.current !== 'connected') {
         handlers.current.onError?.({
           code: 'transport_closed',
@@ -707,7 +718,8 @@ export function useCalls(
       const previouslyActive = activeCallRef.current;
       try {
         previouslyActive?.hold();
-        const call = await (handlers.current.placeOutbound?.(target) ?? phone.call(target));
+        const call = await (handlers.current.placeOutbound?.(target, callOptions) ??
+          phone.call(target, callOptions));
         dispatch({ type: 'active', call });
         notifiedCalls.current.add(call);
         handlers.current.onCallStarted?.({ direction: 'outbound', peer: call.to });
@@ -724,6 +736,8 @@ export function useCalls(
           }
         }
         const e = err as PhoneError;
+        // The device's own dialer took the emergency call: nothing went wrong.
+        if (e.code === 'emergency_handed_off') return;
         handlers.current.onError?.({ code: e.code ?? 'call_failed', message: e.message });
       }
     },

@@ -104,6 +104,8 @@ export function usePhone(options: UsePhoneOptions): UsePhoneResult {
   // connect-effect deps and can't tear down + reconnect the socket mid-registration.
   const handlers = useLatestRef({ onError });
   const emergencyAddressIdRef = useLatestRef(options.emergencyAddressId);
+  const emergencyDialerRef = useLatestRef(options.emergencyDialer);
+  const emergencyLocationRef = useLatestRef(options.emergencyLocation);
   const iceServersRef = useLatestRef(options.iceServers);
   const storageRef = useLatestRef(options.storage);
   const ringbackRef = useLatestRef(options.ringback);
@@ -178,6 +180,8 @@ export function usePhone(options: UsePhoneOptions): UsePhoneResult {
       apiBaseUrl,
       signalingBaseUrl,
       emergencyAddressId: emergencyAddressIdRef.current,
+      emergencyDialer: emergencyDialerRef.current,
+      emergencyLocation: emergencyLocationRef.current,
       iceServers: iceServersRef.current,
       storage: storageRef.current,
       ringback: ringbackRef.current,
@@ -255,6 +259,8 @@ export function usePhone(options: UsePhoneOptions): UsePhoneResult {
     autoConnect,
     handlers,
     emergencyAddressIdRef,
+    emergencyDialerRef,
+    emergencyLocationRef,
     iceServersRef,
     storageRef,
     ringbackRef,

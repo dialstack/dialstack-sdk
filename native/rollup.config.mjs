@@ -29,7 +29,9 @@ import dts from 'rollup-plugin-dts';
 // `Locale` only reaches the public surface once rollup-plugin-dts flattens it.
 // So `npm run build --prefix sdk` has to run before this package builds.
 const CORE_SPECIFIER = '@dialstack/sdk-react/core';
-const CORE_SOURCE = fileURLToPath(new URL('../react/src/react/softphone/core/index.ts', import.meta.url));
+const CORE_SOURCE = fileURLToPath(
+  new URL('../react/src/react/softphone/core/index.ts', import.meta.url)
+);
 
 function inlineCore() {
   return {
@@ -47,6 +49,7 @@ const external = (id) =>
   /^react(-dom|\/jsx-runtime|\/jsx-dev-runtime)?$/.test(id) ||
   /^react-native($|\/|-)/.test(id) ||
   id === 'libphonenumber-js' ||
+  id === '@react-native-community/geolocation' ||
   id.startsWith('libphonenumber-js/');
 
 // `testing` is a second entry so the fake OS adapter and the contract suite are

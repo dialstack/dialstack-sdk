@@ -1063,6 +1063,41 @@ describe('outbound calls', () => {
     expect(os.log.some((l) => l.startsWith('reportOutgoing'))).toBe(true);
   });
 
+  it('never reports an emergency call the device dialer takes to the OS', async () => {
+    const { phone, os, bridge } = rig();
+    bridge.start();
+    phone.isConnected = true;
+    phone.emergencyDialerTakes = (d) => d === '911';
+
+    await expect(bridge.call('911')).rejects.toMatchObject({ code: 'emergency_handed_off' });
+    expect(phone.handedOff).toEqual(['911']);
+    expect(phone.outboundCalls).toEqual([]);
+    expect(os.log.some((l) => l.startsWith('reportOutgoing'))).toBe(false);
+  });
+
+  it('reports and places an emergency call the device dialer declines', async () => {
+    const { phone, os, bridge } = rig();
+    bridge.start();
+    phone.isConnected = true;
+
+    await bridge.call('911');
+    expect(phone.outboundCalls).toEqual(['911']);
+    // Declined once: the phone must not offer it to the dialer again.
+    expect(phone.callOptions).toEqual([{ emergencyDialer: false }]);
+    expect(os.log.some((l) => l.startsWith('reportOutgoing'))).toBe(true);
+  });
+
+  it('skips the dialer when the caller already tried it', async () => {
+    const { phone, bridge } = rig();
+    bridge.start();
+    phone.isConnected = true;
+    phone.emergencyDialerTakes = () => true;
+
+    await bridge.call('911', null, { emergencyDialer: false });
+    expect(phone.handedOff).toEqual([]);
+    expect(phone.outboundCalls).toEqual(['911']);
+  });
+
   it('places a call the OS initiated (Recents / Siri / dialer) through the phone', async () => {
     const { phone, os, bridge } = rig();
     bridge.start();

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, type ViewStyle } from 'react-native';
 import { HOST_MIN_HEIGHT, HOST_MIN_WIDTH, type SoftphonePalette } from '@dialstack/sdk-react/core';
 
 import { HostTierContext } from '../views/useRoomyHost';
@@ -13,17 +13,26 @@ export const HOST_SIZES = {
   small: { w: 260, h: 420 },
 } as const;
 
+// Storybook renders through react-native-web, which passes CSS units through.
+const FILL_VIEWPORT = { width: '100vw', height: '100vh' } as unknown as ViewStyle;
+
 export type HostSize = { w: number; h: number };
 
 export function SoftphoneFrame({
   label,
   palette,
   size = HOST_SIZES.default,
+  fillViewport = false,
   children,
 }: {
   label: string;
   palette: SoftphonePalette;
   size?: HostSize;
+  /**
+   * The snapshot covers the whole viewport: for a modal, which renders over
+   * the page rather than inside the frame. Pair with `layout: 'fullscreen'`.
+   */
+  fillViewport?: boolean;
   children: React.ReactNode;
 }): React.JSX.Element {
   // Stands in for the <Softphone> root: the tier comes from the host's size, and
@@ -32,7 +41,7 @@ export function SoftphoneFrame({
   const space = roomy ? 16 : 10;
   return (
     // One visual-regression baseline per frame, so a diff names the state that moved.
-    <View testID={`vrt-cell:${label}`} style={{ gap: 6 }}>
+    <View testID={`vrt-cell:${label}`} style={[{ gap: 6 }, fillViewport && FILL_VIEWPORT]}>
       <Text style={{ fontSize: 11, fontWeight: '600', opacity: 0.6, letterSpacing: 0.5 }}>
         {label.toUpperCase()}
       </Text>

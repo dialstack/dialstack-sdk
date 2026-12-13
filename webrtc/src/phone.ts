@@ -8,6 +8,7 @@ import {
   type PhoneErrorCode,
 } from './errors.js';
 import { logError, logWarn } from './logger.js';
+import { emergencyNumberOf } from './emergency-number.js';
 import {
   enumerateDevices,
   getUserMedia,
@@ -34,6 +35,11 @@ import {
   type TypedDirectoryEntry,
   type EmergencyAddress,
   type EmergencyAddressInput,
+  type CallOptions,
+  type DevicePosition,
+  type EmergencyDialer,
+  type EmergencyLocationMode,
+  type EmergencyLocationSource,
   type IceServersResponse,
   type ListResponse,
   type PhoneOptions,
@@ -150,6 +156,12 @@ const EMERGENCY_ADDRESS_STORAGE_KEY_PREFIX = 'dialstack.webrtc.emergency_address
 // '0' off. A device DND that reset on reload would fail in the bad direction,
 // ringing through the meeting it was turned on for.
 const DEVICE_DND_STORAGE_KEY_PREFIX = 'dialstack.webrtc.device_dnd.';
+// The user's choice of location mode, per user: 'device' when chosen.
+const EMERGENCY_LOCATION_STORAGE_KEY_PREFIX = 'dialstack.webrtc.emergency_location.';
+// How long an emergency call waits for the device's position. The source
+// bounds its own read (60 s cache, 5 s fix); this only guards a source that
+// never settles.
+const POSITION_READ_GUARD_MS = 6000;
 
 type PhoneEventMap = {
   connected: () => void;
@@ -165,6 +177,8 @@ type PhoneEventMap = {
   presenceUpdate: (update: PresenceUpdate) => void;
   doNotDisturbChange: (state: DoNotDisturbState) => void;
   'network.changed': () => void;
+  // The emergency location mode in effect changed (permission granted or lost).
+  emergencyLocationChange: (mode: EmergencyLocationMode) => void;
   audioDevicesChanged: (devices: AudioDeviceList) => void;
   error: (err: PhoneError) => void;
 };
@@ -238,6 +252,17 @@ export class DialStackPhone {
   // The E911 gate keys off this so "presented this session" means what the live
   // socket carried, not what happens to be selected right now.
   private presentedEmergencyAddressId_: string | null = null;
+  private emergencyDialer: EmergencyDialer | null;
+  // Whether this device can use emergencyDialer. Asked again on each
+  // connect(), and on the first emergency dial if no connect() got that far
+  // (an offline launch).
+  private emergencyDialerUsable: Promise<boolean> | null = null;
+  private emergencyLocationSource: EmergencyLocationSource | null;
+  // The user chose location mode (persisted), and whether it is in effect: the
+  // choice with permission to read the location right now. The server is told
+  // the mode in effect after every authenticated and on every change.
+  private emergencyLocationChosen = false;
+  private emergencyLocation_: EmergencyLocationMode = 'none';
   // In-flight `emergency.rebind` requests by req_id. A map, not a slot: two quick
   // selections each get their own answer, and the server applies them in order.
   private pendingRebinds = new Map<
@@ -288,6 +313,9 @@ export class DialStackPhone {
       options.emergencyAddressId ??
       loadStoredId(this.storage, this.storageUserId, EMERGENCY_ADDRESS_STORAGE_KEY_PREFIX);
     this.onTokenExpiring = options.onTokenExpiring ?? null;
+    this.emergencyDialer = options.emergencyDialer ?? null;
+    this.emergencyLocationSource = options.emergencyLocation ?? null;
+    this.emergencyLocationChosen = this.loadEmergencyLocationChoice();
     this.ringback = options.ringback ?? null;
     this.createSignalingSocket = options.createSignalingSocket ?? null;
     this.onAppResume = options.onAppResume ?? null;
@@ -514,6 +542,11 @@ export class DialStackPhone {
           });
         }
       }
+      // Asked here so a slow answer never delays an emergency dial later.
+      if (this.emergencyDialer) this.emergencyDialerUsable = this.canUseEmergencyDialer();
+      // Settled before authenticate, so the mode goes out ahead of anything
+      // connect()'s caller sends. Only awaited when the user chose it.
+      if (this.emergencyLocationChosen) await this.checkEmergencyLocationPermission();
       iceServers = this.iceServersOverride ?? (await this.fetchIceServers());
     } catch (e) {
       this.handshake.releaseToken(token);
@@ -559,6 +592,9 @@ export class DialStackPhone {
       if (this.isConnected && !this.pendingRefresh && this.tokenNeedsRefresh()) {
         void this.fireTokenRefresh();
       }
+      // Permission only changes while the app is away (the user has to open
+      // the system settings), so coming back is when to look again.
+      if (this.emergencyLocationChosen) void this.refreshEmergencyLocation();
     });
 
     transport.on('message', (msg) => {
@@ -903,7 +939,18 @@ export class DialStackPhone {
     }
   }
 
-  call(destination: string): Promise<Call> {
+  async call(destination: string, options: CallOptions = {}): Promise<Call> {
+    if (options.emergencyDialer !== false && (await this.handOffEmergencyCall(destination))) {
+      throw new PhoneError({
+        code: 'emergency_handed_off',
+        message: 'The emergency call was handed to the device dialer',
+      });
+    }
+    // Permission can be revoked at any time; a lost one turns the mode off
+    // before this call, so the server never takes it for one it has.
+    if (this.emergencyLocationChosen) await this.refreshEmergencyLocation();
+    const position =
+      emergencyNumberOf(destination) !== null ? await this.readEmergencyPosition() : null;
     const reqId = this.nextReqId();
     return this.placeOutbound(destination, reqId, null, (offerSdp) => {
       this.transport!.send({
@@ -911,6 +958,7 @@ export class DialStackPhone {
         req_id: reqId,
         destination,
         sdp: offerSdp,
+        ...(position ? { device_position: position } : {}),
       });
     });
   }
@@ -933,6 +981,168 @@ export class DialStackPhone {
         sdp: offerSdp,
       });
     });
+  }
+
+  /**
+   * The emergency location mode in effect: `'device'` when the user chose to
+   * share the device's location and the app may read it, which stands in for
+   * an emergency address; `'none'` otherwise. Changes are reported by the
+   * `emergencyLocationChange` event.
+   */
+  get emergencyLocation(): EmergencyLocationMode {
+    return this.emergencyLocation_;
+  }
+
+  /** Whether this phone can use the device's location at all (`PhoneOptions.emergencyLocation`). */
+  get emergencyLocationSupported(): boolean {
+    return this.emergencyLocationSource !== null;
+  }
+
+  /**
+   * The user chose to share the device's location for emergency calls: asks
+   * for permission if needed (the system prompt) and, if granted, turns
+   * location mode on and remembers the choice. Resolves whether it is now on.
+   * Only precise location counts.
+   */
+  async enableEmergencyLocation(): Promise<boolean> {
+    const source = this.emergencyLocationSource;
+    if (!source) return false;
+    let granted = false;
+    try {
+      granted = await source.requestPermission();
+    } catch (e) {
+      logWarn('Requesting location permission failed', { error: (e as Error).message });
+    }
+    if (!granted) return false;
+    this.emergencyLocationChosen = true;
+    persistId(this.storage, this.storageUserId, EMERGENCY_LOCATION_STORAGE_KEY_PREFIX, 'device');
+    this.setEmergencyLocation('device');
+    return true;
+  }
+
+  /** The user chose an emergency address instead: turns location mode off and forgets the choice. */
+  disableEmergencyLocation(): void {
+    this.emergencyLocationChosen = false;
+    persistId(this.storage, this.storageUserId, EMERGENCY_LOCATION_STORAGE_KEY_PREFIX, null);
+    this.setEmergencyLocation('none');
+  }
+
+  /**
+   * Checks, without prompting, that the app may still read the location, and
+   * turns location mode off if not (the user revoked it, or a one-time grant
+   * expired). The phone does this before every call and when the app comes
+   * back to the foreground; call it after anything else that may change it.
+   */
+  async refreshEmergencyLocation(): Promise<void> {
+    if (!this.emergencyLocationChosen) return;
+    await this.checkEmergencyLocationPermission();
+  }
+
+  private loadEmergencyLocationChoice(): boolean {
+    return (
+      this.emergencyLocationSource !== null &&
+      loadStoredId(this.storage, this.storageUserId, EMERGENCY_LOCATION_STORAGE_KEY_PREFIX) ===
+        'device'
+    );
+  }
+
+  private async checkEmergencyLocationPermission(): Promise<void> {
+    const source = this.emergencyLocationSource;
+    if (!source || !this.emergencyLocationChosen) {
+      this.setEmergencyLocation('none');
+      return;
+    }
+    let granted = false;
+    try {
+      granted = await source.hasPermission();
+    } catch (e) {
+      logWarn('Checking location permission failed', { error: (e as Error).message });
+    }
+    this.setEmergencyLocation(granted ? 'device' : 'none');
+  }
+
+  private setEmergencyLocation(mode: EmergencyLocationMode): void {
+    if (mode === this.emergencyLocation_) return;
+    this.emergencyLocation_ = mode;
+    this.sendEmergencyLocation();
+    this.emit('emergencyLocationChange', mode);
+  }
+
+  // Frames are handled in order on the server, so a call.create sent after
+  // this sees the mode. Nothing to send while disconnected: the next
+  // authenticated sends it. A phone that can't read its location is always
+  // none, which is where every session starts, so it sends nothing.
+  private sendEmergencyLocation(): void {
+    if (!this.emergencyLocationSource || !this.isConnected || !this.transport) return;
+    this.transport.send({
+      type: 'emergency.location',
+      req_id: this.nextReqId(),
+      mode: this.emergencyLocation_,
+    });
+  }
+
+  // The device's position for an emergency call, or null when location mode
+  // is off or no position came in time: the call goes out regardless.
+  private async readEmergencyPosition(): Promise<DevicePosition | null> {
+    const source = this.emergencyLocationSource;
+    if (!source || this.emergencyLocation_ !== 'device') return null;
+    let guard: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        source.getPosition(),
+        new Promise<null>((resolve) => {
+          guard = setTimeout(() => resolve(null), POSITION_READ_GUARD_MS);
+        }),
+      ]);
+    } catch (e) {
+      logWarn('Reading the device position failed; placing the emergency call without it', {
+        error: (e as Error).message,
+      });
+      return null;
+    } finally {
+      clearTimeout(guard);
+    }
+  }
+
+  // A dialer that can't answer is no dialer: the address flow stays on.
+  private async canUseEmergencyDialer(): Promise<boolean> {
+    if (!this.emergencyDialer) return false;
+    try {
+      return await this.emergencyDialer.canDial();
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Hand `destination` to the device's dialer when it is an emergency number
+   * and this phone has a usable `PhoneOptions.emergencyDialer`. Resolves true
+   * when the dialer took the call, or the user declined it there. `call()`
+   * does this itself; it is public for a caller that must act before the
+   * call is placed, such as one that reports calls to the operating system.
+   * Such a caller then places the call with `call(destination, {
+   * emergencyDialer: false })`, so the dialer is tried once per dial.
+   *
+   * False means the call is the phone's to place: not an emergency number, no
+   * usable dialer, or the dialer failed, in which case the emergency call must
+   * still connect over the internet.
+   */
+  async handOffEmergencyCall(destination: string): Promise<boolean> {
+    // Whatever the server answered: the device's dialer reports the caller's
+    // location, which a call placed here has only if an address is bound.
+    const number = this.emergencyDialer ? emergencyNumberOf(destination) : null;
+    if (number === null) return false;
+    this.emergencyDialerUsable ??= this.canUseEmergencyDialer();
+    if (!(await this.emergencyDialerUsable)) return false;
+    try {
+      await this.emergencyDialer!.dial(number);
+      return true;
+    } catch (e) {
+      logError('Handing the emergency call to the device dialer failed; placing it here', {
+        error: (e as Error).message,
+      });
+      return false;
+    }
   }
 
   private async placeOutbound(
@@ -1463,6 +1673,10 @@ export class DialStackPhone {
       if (before.user !== this.userDoNotDisturb || before.device !== this.deviceDoNotDisturb) {
         this.emit('doNotDisturbChange', this.doNotDisturb);
       }
+      // So was the location choice: the new user's own applies, checked afresh.
+      this.emergencyLocationChosen = this.loadEmergencyLocationChoice();
+      if (this.emergencyLocationChosen) void this.checkEmergencyLocationPermission();
+      else this.setEmergencyLocation('none');
     }
     this.scheduleTokenRefresh(exp);
   }
@@ -1646,6 +1860,10 @@ export class DialStackPhone {
         const isOurHandshake = this.handshake.isAuthOutstanding;
         this.handshake.clearAuth();
         this.isConnected = true;
+        // A fresh session starts at none and a resumed one keeps its last mode,
+        // so say it every time; this goes out before connect() resolves, so no
+        // call.create can overtake it.
+        this.sendEmergencyLocation();
         this.resume = msg.resume_token
           ? {
               token: msg.resume_token,
@@ -1881,6 +2099,18 @@ export class DialStackPhone {
     }
   }
 
+  // Reads the device's position while an emergency click-to-call rings, so it
+  // is in hand when the user answers. Answering never waits for it: the
+  // getter returns whatever has arrived by then.
+  private startPositionRead(): (() => DevicePosition | null) | undefined {
+    if (this.emergencyLocation_ !== 'device') return undefined;
+    let position: DevicePosition | null = null;
+    void this.readEmergencyPosition().then((p) => {
+      position = p;
+    });
+    return () => position;
+  }
+
   private handleIncoming(msg: Extract<ServerMessage, { type: 'call.incoming' }>): void {
     // The server marks a call it wants rung through device DND (today, the 2
     // hours after the user dialed 911); it, not this phone, knows that.
@@ -1903,6 +2133,8 @@ export class DialStackPhone {
       fromName: msg.from_name,
       callerVerification: msg.caller_verification ?? null,
       doNotDisturbBypass: msg.do_not_disturb_bypass ?? null,
+      emergency: msg.emergency ?? false,
+      devicePosition: msg.emergency ? this.startPositionRead() : undefined,
       to: msg.to,
       initialState: 'ringing',
       transport: this.transport!,

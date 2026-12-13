@@ -96,5 +96,7 @@ export type {
 export { RuntimeHold } from './bridge/RuntimeHold';
 export type { BridgeTimers } from './bridge/timers';
 export { createPhone, getPhone, requirePhone } from './bridge/createPhone';
+export { deviceEmergencyDialer } from './emergencyDialer';
+export type { EmergencyDialer } from '@dialstack/sdk-webrtc';
 export type { CreatePhoneOptions } from './bridge/createPhone';
 export { appLifecycle, registerWakeTask, DEFAULT_WAKE_TASK } from './bridge/reactNative';

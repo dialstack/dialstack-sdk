@@ -51,6 +51,11 @@ export interface EmergencyBannerViewProps {
   defaultOpen?: boolean;
   /** Open with this address's remove confirmation showing. */
   defaultRemovingId?: string;
+  /**
+   * Asks for precise location; resolves whether it is now shared. Given, the
+   * sheet offers it first, ahead of entering an address.
+   */
+  onShareLocation?: () => Promise<boolean>;
 }
 
 export function EmergencyBannerView({
@@ -67,10 +72,15 @@ export function EmergencyBannerView({
   onRemove,
   defaultOpen = false,
   defaultRemovingId,
+  onShareLocation,
 }: EmergencyBannerViewProps): React.JSX.Element {
   const { roomy } = useRoomyHost();
   const styles = useMemo(() => makeStyles(palette, !roomy), [palette, roomy]);
   const [open, setOpen] = useState(defaultOpen);
+  // The location offer comes first, until the user picks an address instead.
+  const [offeringLocation, setOfferingLocation] = useState(!!onShareLocation);
+  const [sharing, setSharing] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(defaultOpen && savedAddresses.length > 0);
   const [form, setForm] = useState<EmergencyAddressInput>(EMPTY_FORM);
   const [locating, setLocating] = useState(false);
@@ -88,8 +98,22 @@ export function EmergencyBannerView({
 
   const openModal = () => {
     setChoosing(savedAddresses.length > 0);
+    setOfferingLocation(!!onShareLocation && !current);
     setOpen(true);
   };
+
+  const shareLocation = () => {
+    if (!onShareLocation) return;
+    setShareError(null);
+    setSharing(true);
+    void onShareLocation()
+      .then((on) => (on ? closeModal() : setShareError(t('emergencyLocationDenied'))))
+      .catch(() => setShareError(t('emergencyLocationDenied')))
+      .finally(() => setSharing(false));
+  };
+
+  // The address picker and form, hidden while the location is offered.
+  const addressFlow = !offeringLocation;
 
   const setField = (k: keyof EmergencyAddressInput) => (value: string) =>
     setForm((f) => ({ ...f, [k]: value }));
@@ -102,6 +126,7 @@ export function EmergencyBannerView({
   const closeModal = () => {
     setOpen(false);
     setLocateError(null);
+    setShareError(null);
     choiceState.reset();
     setForm(EMPTY_FORM);
   };
@@ -192,11 +217,34 @@ export function EmergencyBannerView({
                 contentContainerStyle={styles.e911ScrollContent}
                 keyboardShouldPersistTaps="handled"
               >
-                <Text style={styles.e911Hint}>
-                  {current ? t('emergencyChangeHint') : t('emergencyHint')}
-                </Text>
+                {offeringLocation ? (
+                  <>
+                    <Text style={styles.e911Hint}>{t('emergencyShareLocationHint')}</Text>
+                    {!!shareError && <Text style={styles.e911Error}>{shareError}</Text>}
+                    <Pressable
+                      disabled={sharing}
+                      onPress={shareLocation}
+                      accessibilityRole="button"
+                      style={[styles.e911Btn, sharing && styles.e911BtnDisabled]}
+                    >
+                      <Text style={styles.e911BtnText}>{t('emergencyShareLocation')}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setOfferingLocation(false)}
+                      accessibilityRole="button"
+                      style={styles.e911BtnSecondary}
+                    >
+                      <Text style={styles.e911BtnSecondaryText}>{t('emergencyEnterAddress')}</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <Text style={styles.e911Hint}>
+                    {current ? t('emergencyChangeHint') : t('emergencyHint')}
+                  </Text>
+                )}
 
-                {choosing &&
+                {addressFlow &&
+                  choosing &&
                   choices.map((a) => {
                     const line = emergencyAddressLine(a.address);
                     if (current && a.id === current.id) {
@@ -270,15 +318,17 @@ export function EmergencyBannerView({
                     );
                   })}
 
-                {choosing && !!error && <Text style={styles.e911Error}>{error}</Text>}
+                {addressFlow && choosing && !!error && (
+                  <Text style={styles.e911Error}>{error}</Text>
+                )}
 
-                {choosing && (
+                {addressFlow && choosing && (
                   <Pressable onPress={() => setChoosing(false)} style={styles.e911BtnSecondary}>
                     <Text style={styles.e911BtnSecondaryText}>{t('emergencyNewLocation')}</Text>
                   </Pressable>
                 )}
 
-                {!choosing && (
+                {addressFlow && !choosing && (
                   <>
                     {!!locationProvider && (
                       <Pressable
@@ -303,7 +353,7 @@ export function EmergencyBannerView({
                 )}
               </ScrollView>
 
-              {!choosing && (
+              {addressFlow && !choosing && (
                 <View style={styles.e911Footer}>
                   {(!!error || !!locateError) && (
                     <Text style={styles.e911Error}>{error ?? locateError}</Text>

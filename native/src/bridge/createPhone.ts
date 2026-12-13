@@ -1,15 +1,27 @@
-import { DialStackPhone, type PhoneOptions } from '@dialstack/sdk-webrtc';
+import { DialStackPhone, type EmergencyDialer, type PhoneOptions } from '@dialstack/sdk-webrtc';
 
 import type { ClientAppInfo } from '@dialstack/sdk-js/pure';
 import { nativeClient } from '../clientInfo';
 import { nativeSignalingSocket } from '../nativeSignalingSocket';
+import { createDeviceEmergencyLocation } from '../deviceEmergencyLocation';
+import { deviceEmergencyDialer } from '../emergencyDialer';
 
 export type CreatePhoneOptions = Omit<
   PhoneOptions,
-  'createSignalingSocket' | 'deferInboundCapture' | 'client'
+  | 'createSignalingSocket'
+  | 'deferInboundCapture'
+  | 'client'
+  | 'emergencyDialer'
+  | 'emergencyLocation'
 > & {
   /** Your application's name and version, reported to DialStack with the SDK's version. */
   appInfo?: ClientAppInfo;
+  /**
+   * The phone's own dialer, which takes emergency calls. Defaults to
+   * `deviceEmergencyDialer`; `null` places them over the internet. See
+   * `SoftphoneProvider`'s `emergencyDialer`.
+   */
+  emergencyDialer?: EmergencyDialer | null;
 };
 
 let phone: DialStackPhone | null = null;
@@ -32,9 +44,13 @@ export function createPhone(options: CreatePhoneOptions): DialStackPhone {
         'process — one OS call surface, one SIP AOR. Use getPhone() to adopt it.'
     );
   }
-  const { appInfo, ...phoneOptions } = options;
+  const { appInfo, emergencyDialer, ...phoneOptions } = options;
   phone = new DialStackPhone({
     ...phoneOptions,
+    emergencyDialer:
+      emergencyDialer === null ? undefined : (emergencyDialer ?? deviceEmergencyDialer),
+    // The SDK reads the device's location itself, never through app code.
+    emergencyLocation: createDeviceEmergencyLocation() ?? undefined,
     createSignalingSocket: nativeSignalingSocket,
     client: nativeClient(appInfo),
     // CallKit and Telecom activate the call's audio session only on answer, and

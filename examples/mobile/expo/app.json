@@ -12,7 +12,9 @@
       "bundleIdentifier": "ai.dialstack.softphone.example",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "DialStack needs the microphone to place and receive calls.",
-        "UIBackgroundModes": ["audio", "voip"]
+        "UIBackgroundModes": ["audio", "voip"],
+        "LSApplicationQueriesSchemes": ["tel"],
+        "NSLocationWhenInUseUsageDescription": "Your location is sent to emergency services when you call 9-1-1 and the call can't go through the phone's dialer."
       }
     },
     "android": {
@@ -22,9 +24,21 @@
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
-        "android.permission.VIBRATE"
+        "android.permission.VIBRATE",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
-    "plugins": ["@config-plugins/react-native-webrtc", "expo-dev-client"]
+    "plugins": [
+      "@config-plugins/react-native-webrtc",
+      "expo-dev-client",
+      "./plugins/withTelQuery",
+      [
+        "react-native-permissions",
+        {
+          "iosPermissions": ["LocationWhenInUse"]
+        }
+      ]
+    ]
   }
 }

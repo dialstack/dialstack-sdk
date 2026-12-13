@@ -21,6 +21,7 @@ import type {
   CallEndReason,
   CallerVerification,
   CallState,
+  DevicePosition,
   DoNotDisturbBypass,
   HeldBy,
   RejectReason,
@@ -115,6 +116,11 @@ export interface CallInit {
   callerVerification?: CallerVerification | null;
   // Inbound only; null when the server marked no bypass.
   doNotDisturbBypass?: DoNotDisturbBypass | null;
+  // True on a click-to-call to an emergency number: answering places it.
+  emergency?: boolean;
+  // The device's position to answer an emergency call with, as far as it has
+  // been read when the user answers; null when none has arrived.
+  devicePosition?: () => DevicePosition | null;
   // Consult leg only: the id of the call it was started from.
   relatedCall?: string | null;
   to: string;
@@ -190,6 +196,11 @@ export class Call {
    */
   readonly doNotDisturbBypass: DoNotDisturbBypass | null;
   /**
+   * True on an inbound click-to-call to an emergency number: answering it
+   * places the emergency call. False on every other call.
+   */
+  readonly emergency: boolean;
+  /**
    * On the consult call that `attendedTransfer()` resolves with, the id of the
    * call `attendedTransfer()` was called on. Null on every other call.
    */
@@ -199,6 +210,7 @@ export class Call {
   isMuted = false;
   duration = 0;
   readonly peerConnection: RTCPeerConnection;
+  private readonly devicePosition: (() => DevicePosition | null) | null;
 
   get isHeld(): boolean {
     return this.state === 'held';
@@ -333,6 +345,8 @@ export class Call {
     this.fromName = init.fromName;
     this.callerVerification = init.callerVerification ?? null;
     this.doNotDisturbBypass = init.doNotDisturbBypass ?? null;
+    this.emergency = init.emergency ?? false;
+    this.devicePosition = init.devicePosition ?? null;
     this.relatedCall = init.relatedCall ?? null;
     this.to = init.to;
     this.state = init.initialState;
@@ -671,7 +685,14 @@ export class Call {
   private sendAnswer(): void {
     if (this.answerSent || this.isFinished || !this.pendingAnswerSdp) return;
     this.transport.send({ type: 'call.answer', req_id: this.issueReqId(), call_id: this.id });
-    this.transport.send({ type: 'sdp.answer', call_id: this.id, sdp: this.pendingAnswerSdp });
+    // Whatever position has been read by now; answering never waits for one.
+    const position = this.devicePosition?.() ?? null;
+    this.transport.send({
+      type: 'sdp.answer',
+      call_id: this.id,
+      sdp: this.pendingAnswerSdp,
+      ...(position ? { device_position: position } : {}),
+    });
     this.answerSent = true;
   }
 

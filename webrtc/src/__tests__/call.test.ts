@@ -1028,3 +1028,31 @@ describe('Call while merged into a local conference', () => {
     expect(JSON.stringify(asked[0])).toContain('mic-2');
   });
 });
+
+describe('Call answering an emergency click-to-call', () => {
+  beforeEach(() => {
+    (globalThis as Record<string, unknown>).RTCPeerConnection = FakeRTCPeerConnection;
+    (globalThis as Record<string, unknown>).MediaStream = FakeMediaStream;
+  });
+
+  function answered(
+    position: () => { latitude: number; longitude: number; accuracy: number } | null
+  ) {
+    const init = { ...makeInit(), emergency: true, devicePosition: position };
+    const call = new Call(init);
+    // The offer has been answered locally; answer() sends at once.
+    (call as unknown as { pendingAnswerSdp: string }).pendingAnswerSdp = 'answer-sdp';
+    call.answer();
+    const send = (init.transport as unknown as { send: jest.Mock }).send;
+    return send.mock.calls.map(([m]) => m).find((m) => m.type === 'sdp.answer');
+  }
+
+  it('sends the position read while it rang', () => {
+    const here = { latitude: 45.5, longitude: -73.6, accuracy: 12 };
+    expect(answered(() => here)).toMatchObject({ sdp: 'answer-sdp', device_position: here });
+  });
+
+  it('answers without one that has not arrived', () => {
+    expect(answered(() => null)).not.toHaveProperty('device_position');
+  });
+});

@@ -43,14 +43,22 @@
     "prepublishOnly": "npm run clean && npm run typecheck && npm run build && npm run check:package"
   },
   "peerDependencies": {
+    "@react-native-community/geolocation": ">=3.4",
     "libphonenumber-js": "^1.13.6",
     "react": ">=19",
     "react-native": ">=0.81",
     "react-native-incall-manager": ">=4",
+    "react-native-permissions": ">=5",
     "react-native-svg": ">=15",
     "react-native-webrtc": ">=124"
   },
   "peerDependenciesMeta": {
+    "@react-native-community/geolocation": {
+      "optional": true
+    },
+    "react-native-permissions": {
+      "optional": true
+    },
     "react-native-webrtc": {
       "optional": true
     }

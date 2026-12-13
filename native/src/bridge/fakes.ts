@@ -163,6 +163,14 @@ export class FakePhone implements BridgePhone {
   setToken(token: string): void {
     this.tokens.push(token);
   }
+  /** Destinations the device's emergency dialer takes; others it declines. */
+  handedOff: string[] = [];
+  emergencyDialerTakes: (destination: string) => boolean = () => false;
+  handOffEmergencyCall(destination: string): Promise<boolean> {
+    const taken = this.emergencyDialerTakes(destination);
+    if (taken) this.handedOff.push(destination);
+    return Promise.resolve(taken);
+  }
   /** Set to make the next call() reject, for the placement-failure path. */
   failCallWith: Error | null = null;
   outboundCalls: string[] = [];
@@ -170,8 +178,11 @@ export class FakePhone implements BridgePhone {
   /** Set to hold call() open until `resolveCall()`. */
   manualCall = false;
   private resolvePendingCall: (() => void) | null = null;
-  call(destination: string): Promise<FakeCall> {
+  /** The options each call() got, in order. */
+  callOptions: ({ emergencyDialer?: boolean } | undefined)[] = [];
+  call(destination: string, options?: { emergencyDialer?: boolean }): Promise<FakeCall> {
     this.outboundCalls.push(destination);
+    this.callOptions.push(options);
     if (this.failCallWith) return Promise.reject(this.failCallWith);
     const call =
       this.callResult ?? new FakeCall(`call_out_${this.outboundCalls.length}`, destination);

@@ -10,7 +10,9 @@
     "ios": {
       "bundleIdentifier": "ai.dialstack.osintegration.example",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "This app needs the microphone to place and receive calls."
+        "NSMicrophoneUsageDescription": "This app needs the microphone to place and receive calls.",
+        "LSApplicationQueriesSchemes": ["tel"],
+        "NSLocationWhenInUseUsageDescription": "Your location is sent to emergency services when you call 9-1-1 and the call can't go through the phone's dialer."
       }
     },
     "android": {
@@ -26,7 +28,9 @@
       "permissions": [
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.RECORD_AUDIO",
-        "android.permission.WAKE_LOCK"
+        "android.permission.WAKE_LOCK",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
     "web": {
@@ -54,7 +58,14 @@
       ],
       "./plugins/withWakeHeadlessService",
       "./plugins/withLocalRigCleartext",
-      "./plugins/withCallKitIcon"
+      "./plugins/withCallKitIcon",
+      "./plugins/withTelQuery",
+      [
+        "react-native-permissions",
+        {
+          "iosPermissions": ["LocationWhenInUse"]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

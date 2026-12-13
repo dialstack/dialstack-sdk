@@ -17,6 +17,7 @@ import {
   useCallActions,
   useCallOverlays,
   useEmergencyBinding,
+  useEmergencyLocation,
   type PhoneE911Api,
   useLastError,
   useDoNotDisturbState,
@@ -28,6 +29,7 @@ import {
   type UseCallActions,
   type UseCallOverlays,
   type UseEmergencyBinding,
+  type UseEmergencyLocation,
   type SoftphoneConnectionState,
   type UsePhoneOptions,
   usePeerResolver,
@@ -44,6 +46,7 @@ import {
   type Call,
   type CallEndReason,
   type CallerVerification,
+  type CallOptions,
   type DialStackPhone,
   type DoNotDisturbBypass,
   type EmergencyAddress,
@@ -121,6 +124,11 @@ export interface SoftphoneContextBase {
   /** Hold or resume every leg of the conference together. */
   holdConference: (held: boolean) => void;
   emergency: UseEmergencyBinding;
+  /**
+   * The device-location alternative to an emergency address, on React Native.
+   * While `mode` is `'device'`, the softphone asks for no address.
+   */
+  emergencyLocation: UseEmergencyLocation;
   emergencyManagedByHost: boolean;
   /**
    * Both Do Not Disturb settings, followed live, with setters for each. Read
@@ -263,9 +271,19 @@ export interface SoftphoneProviderBaseProps<Extra extends object> extends Softph
    * before it is dialled and the foreground service exists in time). Defaults to
    * `phone.call`; web never sets it. See `useCalls`.
    */
-  placeOutbound?: (destination: string) => Promise<Call>;
+  placeOutbound?: (destination: string, options?: CallOptions) => Promise<Call>;
   /** Answers an incoming call accepted in-app. Defaults to `call.answer()`. See `useCalls`. */
   answerIncoming?: (call: Call) => void;
+  /**
+   * The device's own dialer, for emergency calls. Not host-facing at this
+   * layer: the React Native provider sets it. See `PhoneOptions.emergencyDialer`.
+   */
+  emergencyDialer?: UsePhoneOptions['emergencyDialer'];
+  /**
+   * Reads the device's location, for location mode. Not host-facing at this
+   * layer: the React Native provider sets it. See `PhoneOptions.emergencyLocation`.
+   */
+  emergencyLocation?: UsePhoneOptions['emergencyLocation'];
   /** Platform-only context fields (web: `{ scope }`; native: `{ locationProvider }`). */
   extra: Extra;
   children: React.ReactNode;
@@ -299,6 +317,8 @@ export function SoftphoneProviderBase<Extra extends object>({
   accountDirectory,
   placeOutbound,
   answerIncoming,
+  emergencyDialer,
+  emergencyLocation: emergencyLocationSource,
   extra,
   children,
 }: SoftphoneProviderBaseProps<Extra>): React.JSX.Element {
@@ -324,6 +344,8 @@ export function SoftphoneProviderBase<Extra extends object>({
     client,
     onAppResume,
     emergencyAddressId,
+    emergencyDialer,
+    emergencyLocation: emergencyLocationSource,
     autoConnect,
     onError: handleError,
   });
@@ -361,8 +383,12 @@ export function SoftphoneProviderBase<Extra extends object>({
   // The hook takes a NON-nullable phone; DISCONNECTED_PHONE stands in so a null
   // phone can't resolve a `phone?.bind()` without binding and report success on a
   // safety gate — it rejects, so the banner surfaces an error and stays open.
+  // Location mode is settled before the phone reports 'connected', so the
+  // binding never runs (nor prompts) for a device sharing its location.
+  const emergencyManagedByHost = !!emergencyAddressId;
+  const emergencyLocation = useEmergencyLocation(phone);
   const emergency = useEmergencyBinding(phone ?? DISCONNECTED_PHONE, {
-    disabled: !!emergencyAddressId,
+    disabled: emergencyManagedByHost || emergencyLocation.mode === 'device',
     connection,
     identityKey: token,
   });
@@ -456,7 +482,8 @@ export function SoftphoneProviderBase<Extra extends object>({
       hangupConference,
       holdConference,
       emergency,
-      emergencyManagedByHost: !!emergencyAddressId,
+      emergencyLocation,
+      emergencyManagedByHost,
       doNotDisturb,
       lastError,
       clearError,
@@ -500,7 +527,8 @@ export function SoftphoneProviderBase<Extra extends object>({
       hangupConference,
       holdConference,
       emergency,
-      emergencyAddressId,
+      emergencyLocation,
+      emergencyManagedByHost,
       doNotDisturb,
       lastError,
       clearError,

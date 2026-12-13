@@ -69,6 +69,7 @@ export type {
   CallActions,
   UseEmergencyBinding,
   UseEmergencyBindingOptions,
+  UseEmergencyLocation,
   UseDoNotDisturb,
   UseLastError,
   UseDialInput,

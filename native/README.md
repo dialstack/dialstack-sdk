@@ -23,6 +23,15 @@ npm install @dialstack/sdk-native \
 
 These are **peer dependencies** — install the versions that match your app.
 
+To let users share the phone's precise location for 9-1-1 instead of
+confirming an emergency address, also install the two optional peers the SDK
+reads it with, and declare the location permission (see Emergency Calling in
+the DialStack docs):
+
+```sh
+npm install react-native-permissions @react-native-community/geolocation
+```
+
 **Install exactly one WebRTC package.** Two of them autolink two copies of the
 native library and the Android build fails with `Duplicate class org.webrtc.*`.
 

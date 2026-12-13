@@ -813,12 +813,15 @@ export function makeStyles(p: SoftphonePalette, compact = false) {
       backgroundColor: p.background,
       justifyContent: 'flex-end',
     },
-    e911ModalWrap: { width: '100%' },
+    // The cap sits on the wrapper, a child of the full-screen backdrop: on the
+    // sheet it was a share of the wrapper, which is sized to the sheet, so the
+    // sheet always came out 8% shorter than its content and cut off its bottom.
+    e911ModalWrap: { width: '100%', maxHeight: '92%' },
     e911Sheet: {
       backgroundColor: p.surface,
       borderTopLeftRadius: 16,
       borderTopRightRadius: 16,
-      maxHeight: '92%',
+      flexShrink: 1,
       paddingBottom: 8,
     },
     e911Header: {

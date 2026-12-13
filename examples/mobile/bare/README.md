@@ -93,6 +93,20 @@ import { asyncStorageAdapter } from './asyncStorageAdapter';
 </SoftphoneProvider>;
 ```
 
+## Emergency calls (911)
+
+The SDK hands emergency calls (911, 112 and the 933 test line) to the phone's
+own dialer by default (`SoftphoneProvider`'s `emergencyDialer`; pass `null` to turn it off), so the cellular network reports the
+caller's location. It asks the OS first whether it can open `tel:` links, and
+the app declares what that question needs: `tel` in `LSApplicationQueriesSchemes` in `Info.plist`, and a `tel:` intent in the `<queries>` of `AndroidManifest.xml`. Without them the OS answers no, and emergency calls go over the internet.
+
+The user can also share the phone's precise location instead of confirming an
+emergency address: the location pill offers it first. The SDK reads the
+location itself with `react-native-permissions` and
+`@react-native-community/geolocation`, which the example installs, and checks
+the permission before every call. It sends the position only with an emergency
+call the dialer didn't take. For the location, `Info.plist` has `NSLocationWhenInUseUsageDescription`, the manifest asks for `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION`, and the `Podfile` sets up the `LocationWhenInUse` permission.
+
 ## E911 location (manual entry)
 
 The emergency-address form is manual-entry in this example. To offer a "Use my

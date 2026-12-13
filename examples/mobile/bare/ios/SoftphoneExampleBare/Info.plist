@@ -36,6 +36,12 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string></string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your location is sent to emergency services when you call 9-1-1 and the call can&apos;t go through the phone&apos;s dialer.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>DialStack needs the microphone to place and receive calls.</string>
 	<key>UIBackgroundModes</key>

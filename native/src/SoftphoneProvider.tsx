@@ -11,7 +11,10 @@ import {
 } from './audioOutput';
 import { resolveCallAudio, silentRingback, type CallAudioOwner } from './callAudio';
 import type { ClientAppInfo } from '@dialstack/sdk-js/pure';
+import type { CallOptions, EmergencyDialer } from '@dialstack/sdk-webrtc';
 import { nativeClient } from './clientInfo';
+import { createDeviceEmergencyLocation } from './deviceEmergencyLocation';
+import { deviceEmergencyDialer } from './emergencyDialer';
 import { nativeSignalingSocket } from './nativeSignalingSocket';
 import type { NativeCallBridge } from './bridge/NativeCallBridge';
 import { type CountryCode } from 'libphonenumber-js';
@@ -137,6 +140,16 @@ export interface SoftphoneProviderProps {
    */
   locationProvider?: () => Promise<EmergencyAddressInput>;
   /**
+   * The phone's own dialer, which takes the user's emergency calls (911, 112,
+   * 933) so the cellular network reports the caller's location. Defaults to
+   * `deviceEmergencyDialer`; pass `null` to place them over the internet. A
+   * device that can't dial (an iPad, a Wi-Fi-only tablet) places them over
+   * the internet either way. If the dialer fails, the softphone places the
+   * call itself, because an emergency call must connect. Ignored with
+   * `existingPhone`: `createPhone()` has the same default.
+   */
+  emergencyDialer?: EmergencyDialer | null;
+  /**
    * Subscribe to the device's network changes (Wi-Fi to cellular and back) and
    * return an unsubscribe function, e.g. with `@react-native-community/netinfo`.
    * Optional: the SDK takes no network dependency of its own. When given, a
@@ -247,6 +260,7 @@ export function SoftphoneProvider({
   onTokenExpiring,
   emergencyAddressId,
   locationProvider,
+  emergencyDialer,
   subscribeNetworkChange,
   autoConnect = true,
   appearance,
@@ -296,8 +310,17 @@ export function SoftphoneProvider({
   // The bridge's BridgeCall is structurally the webrtc Call the softphone renders
   // — the port is narrow on purpose, so the two types are decoupled by design
   // rather than by accident.
+  // Created once: the location source the SDK drives itself, so no app code
+  // sits between the device's location and an emergency call.
+  const emergencyLocation = useMemo(() => createDeviceEmergencyLocation() ?? undefined, []);
+  const dialer = emergencyDialer === null ? undefined : (emergencyDialer ?? deviceEmergencyDialer);
+
   const placeOutbound = useMemo(
-    () => (bridge ? (destination: string) => bridge.call(destination) as Promise<Call> : undefined),
+    () =>
+      bridge
+        ? (destination: string, options?: CallOptions) =>
+            bridge.call(destination, undefined, options) as Promise<Call>
+        : undefined,
     [bridge]
   );
   const answerIncoming = useMemo(
@@ -332,6 +355,8 @@ export function SoftphoneProvider({
       accountDirectory={accountDirectory}
       placeOutbound={placeOutbound}
       answerIncoming={answerIncoming}
+      emergencyDialer={dialer}
+      emergencyLocation={emergencyLocation}
       extra={extra}
     >
       <NativeAudioSession hostOwnsCallAudio={callAudio === 'host'} />

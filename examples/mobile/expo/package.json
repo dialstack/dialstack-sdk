@@ -13,6 +13,7 @@
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.1",
     "@dialstack/sdk-native": "file:../../../native",
+    "@react-native-community/geolocation": "^3.4.0",
     "buffer": "^6.0.3",
     "expo": "^57.0.4",
     "expo-dev-client": "~57.0.5",
@@ -24,6 +25,7 @@
     "react-native-incall-manager": "^4.2.1",
     "react-native-mmkv": "^4.3.2",
     "react-native-nitro-modules": "^0.36.1",
+    "react-native-permissions": "^5.7.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-svg": "15.15.4",
     "react-native-webrtc": "github:dialstack/react-native-webrtc#7e9a0eb55e068b2ba452f22e02e4b789aff9e4ed"

@@ -5,6 +5,7 @@ export type { ConferenceSink } from './call.js';
 // calls without a server conference bridge.
 export { LocalConference, supportsConference } from './conference.js';
 export { PhoneError, NotImplementedError } from './errors.js';
+export { emergencyNumberOf } from './emergency-number.js';
 export type { PhoneErrorCode } from './errors.js';
 export type { PlatformStorage } from './platform.js';
 // The web implementation as well as its shape: the React softphone persists the
@@ -38,6 +39,10 @@ export type {
   ListDirectoryOptions,
   TypedDirectoryEntry,
   EmergencyAddress,
+  EmergencyDialer,
+  EmergencyLocationMode,
+  EmergencyLocationSource,
+  DevicePosition,
   EmergencyAddressInput,
   EmergencyAddressDetails,
   ListResponse,
