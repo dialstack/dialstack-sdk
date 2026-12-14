@@ -5,6 +5,7 @@ import {
   calendarDays,
   holidayCountries,
   setNamedHoliday,
+  setNamedHolidays,
 } from '../schedule-holidays';
 
 const day = (d: string): ScheduleHoliday => ({ start: d, end: d });
@@ -24,6 +25,29 @@ describe('setNamedHoliday', () => {
     ];
     expect(setNamedHoliday(holidays, 'us_thanksgiving', false)).toEqual([
       { holiday: 'us_christmas_day', name: 'Xmas' },
+      day('2026-12-26'),
+    ]);
+  });
+});
+
+describe('setNamedHolidays', () => {
+  const holidays: ScheduleHoliday[] = [
+    { holiday: 'us_christmas_day', name: 'Xmas' },
+    { holiday: 'us_christmas_eve' },
+    day('2026-12-26'),
+  ];
+
+  it('turns on the holidays that are off, leaving every other entry', () => {
+    expect(setNamedHolidays(holidays, ['us_new_years_day', 'us_christmas_day'], true)).toEqual([
+      ...holidays,
+      { holiday: 'us_new_years_day' },
+    ]);
+    expect(setNamedHolidays(holidays, ['us_christmas_day'], true)).toBe(holidays);
+  });
+
+  it('turns them all off, leaving every other entry', () => {
+    expect(setNamedHolidays(holidays, ['us_new_years_day', 'us_christmas_day'], false)).toEqual([
+      { holiday: 'us_christmas_eve' },
       day('2026-12-26'),
     ]);
   });

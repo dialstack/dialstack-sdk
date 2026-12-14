@@ -3,6 +3,7 @@ import type { DialStackInstanceImpl } from '../../types/core';
 import type { Schedule, ScheduleHoliday } from '../../types/schedule';
 import { MOCK_SCHEDULE } from '../../__mocks__/mock-instance';
 import { calendarDays } from '../../utils/schedule-holidays';
+import { federalHolidayKeys } from '../../utils/schedule-holiday-calendar';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -121,22 +122,36 @@ describe('ScheduleHolidaysComponent', () => {
 
     expect(q(el, '[data-holiday="us_labor_day"]')).not.toBeNull();
     expect(q(el, '[data-holiday="ca_boxing_day"]')).toBeNull();
-    expect(q(el, '.ds-section__subtitle')).toBeNull();
   });
 
-  it("lists the other country's holidays that are on under that country's name", async () => {
-    const { instance } = makeInstance({
+  it("shows one country's holidays at a time", async () => {
+    const { instance, update } = makeInstance({
       ...MOCK_SCHEDULE,
       holidays: [{ holiday: 'us_labor_day' }, { holiday: 'ca_boxing_day' }],
     });
     const el = sdkMount(instance);
     await flush();
 
-    const subtitles = [...el.shadowRoot!.querySelectorAll('.ds-section__subtitle')];
-    expect(subtitles.map((h) => h.textContent)).toEqual(['United States', 'Canada']);
+    const select = q<HTMLSelectElement>(el, '[data-country]')!;
+    expect(select.value).toBe('us');
+    expect([...select.options].map((o) => o.textContent)).toEqual(['United States', 'Canada']);
+    expect(q(el, '[data-holiday="ca_boxing_day"]')).toBeNull();
+
+    select.value = 'ca';
+    select.dispatchEvent(new Event('change'));
+    expect(el.shadowRoot!.querySelectorAll('[data-holiday]')).toHaveLength(15);
+    expect(q(el, '[data-holiday="us_labor_day"]')).toBeNull();
     expect(q(el, '[data-holiday="ca_boxing_day"]')!.getAttribute('aria-checked')).toBe('true');
-    // Only the Canadian holiday that is on, so it can be switched off.
-    expect(q(el, '[data-holiday="ca_canada_day"]')).toBeNull();
+
+    // The Federal holidays switch follows the picked country.
+    q(el, '[data-action="federal"]')!.click();
+    await flush();
+    const keys = update.mock.calls[0]![1].holidays!.flatMap((h) =>
+      'holiday' in h && h.holiday ? [h.holiday] : []
+    );
+    expect(keys).toContain('us_labor_day');
+    expect(keys).toContain('ca_canada_day');
+    expect(keys).not.toContain('us_mlk_day');
   });
 
   it('saves a holiday switch at once', async () => {
@@ -154,6 +169,95 @@ describe('ScheduleHolidaysComponent', () => {
     });
     expect(saved).toHaveBeenCalledTimes(1);
     expect(q(el, '[data-holiday="us_new_years_eve"]')!.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('turns on every US federal holiday in one write, keeping what was on', async () => {
+    const { instance, update } = makeInstance();
+    const el = sdkMount(instance);
+    await flush();
+
+    // Two of them are on: the switch shows off until all are.
+    expect(q(el, '[data-action="federal"]')!.getAttribute('aria-checked')).toBe('false');
+    q(el, '[data-action="federal"]')!.click();
+    await flush();
+
+    expect(update).toHaveBeenCalledTimes(1);
+    const holidays = update.mock.calls[0]![1].holidays!;
+    expect(holidays).toEqual(expect.arrayContaining(MOCK_SCHEDULE.holidays));
+    expect(
+      holidays.flatMap((h) => ('holiday' in h && h.holiday ? [h.holiday] : [])).sort()
+    ).toEqual([
+      'us_christmas_day',
+      'us_columbus_day',
+      'us_independence_day',
+      'us_juneteenth',
+      'us_labor_day',
+      'us_memorial_day',
+      'us_mlk_day',
+      'us_new_years_day',
+      'us_presidents_day',
+      'us_thanksgiving',
+      'us_veterans_day',
+    ]);
+    expect(q(el, '[data-action="federal"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(q(el, '[data-holiday="us_good_friday"]')!.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('turns off every federal holiday, keeping the others', async () => {
+    const { instance, update } = makeInstance({
+      ...MOCK_SCHEDULE,
+      holidays: [
+        ...federalHolidayKeys('us').map((holiday) => ({ holiday })),
+        { holiday: 'us_christmas_eve' },
+        { start: '2026-12-31', end: '2026-12-31' },
+      ],
+    });
+    const el = sdkMount(instance);
+    await flush();
+
+    expect(q(el, '[data-action="federal"]')!.getAttribute('aria-checked')).toBe('true');
+    q(el, '[data-action="federal"]')!.click();
+    await flush();
+
+    expect(update.mock.calls[0]![1].holidays).toEqual([
+      { holiday: 'us_christmas_eve' },
+      { start: '2026-12-31', end: '2026-12-31' },
+    ]);
+    expect(q(el, '[data-action="federal"]')!.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it("adds Canada's federal statutory holidays for a Canadian account", async () => {
+    const { instance, update } = makeInstance({ ...MOCK_SCHEDULE, holidays: [] }, 'CA');
+    const el = sdkMount(instance);
+    await flush();
+
+    q(el, '[data-action="federal"]')!.click();
+    await flush();
+
+    expect(update.mock.calls[0]![1].holidays).toEqual([
+      { holiday: 'ca_new_years_day' },
+      { holiday: 'ca_good_friday' },
+      { holiday: 'ca_victoria_day' },
+      { holiday: 'ca_canada_day' },
+      { holiday: 'ca_labour_day' },
+      { holiday: 'ca_truth_and_reconciliation_day' },
+      { holiday: 'ca_thanksgiving' },
+      { holiday: 'ca_remembrance_day' },
+      { holiday: 'ca_christmas_day' },
+      { holiday: 'ca_boxing_day' },
+    ]);
+  });
+
+  it('adds the federal holidays through the host in host mode', async () => {
+    const onSave = jest.fn();
+    const el = hostMount(onSave);
+    await flush();
+
+    q(el, '[data-action="federal"]')!.click();
+    await flush();
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]![0]).toHaveLength(11);
   });
 
   it('deletes a closed day at once', async () => {

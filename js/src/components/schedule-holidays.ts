@@ -29,14 +29,15 @@ import type { SubmitMode } from '../types/components';
 import {
   applyCalendarSelection,
   calendarDays,
-  holidayCountries,
   isNamed,
   setNamedHoliday,
+  setNamedHolidays,
 } from '../utils/schedule-holidays';
-import { holidayDate, holidayKeys } from '../utils/schedule-holiday-calendar';
+import { federalHolidayKeys, holidayDate, holidayKeys } from '../utils/schedule-holiday-calendar';
 import { resolveScheduleTimezone, scheduleLocalDate } from '../utils/schedule-time';
 
 const MAX_YEARS_AHEAD = 5;
+const COUNTRIES: HolidayCountry[] = ['us', 'ca'];
 const NAME_MAX = 255;
 
 interface OneOffRow {
@@ -94,11 +95,19 @@ const STYLES = `
 
   .ds-section { display: flex; flex-direction: column; gap: 2px; }
   .ds-section__title { margin: 0 0 4px; font-size: 14px; font-weight: var(--ds-font-weight-medium, 600); }
-  .ds-section__subtitle {
-    margin: 8px 0 2px;
-    font-size: 12px;
+  .ds-section__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+  .ds-section__header .ds-section__title { margin: 0; }
+  .ds-row--all {
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--ds-color-border, #e2e8f0);
     font-weight: var(--ds-font-weight-medium, 500);
-    color: var(--ds-color-text-secondary, #64748b);
   }
 
   .ds-row {
@@ -261,6 +270,8 @@ export class ScheduleHolidaysComponent extends BaseComponent {
   private onSaveRequested: ((holidays: ScheduleHoliday[]) => void | Promise<void>) | undefined;
   private timezoneOverride: string | undefined;
   private countryOverride: HolidayCountry | undefined;
+  /** The country picked in the list; until then, the default below. */
+  private pickedCountry: HolidayCountry | null = null;
 
   // Loaded in sdk mode
   private scheduleTimezone: string | null = null;
@@ -377,6 +388,7 @@ export class ScheduleHolidaysComponent extends BaseComponent {
 
   setCountry(country: HolidayCountry | undefined): void {
     this.countryOverride = country;
+    this.pickedCountry = null;
     if (this.isInitialized) this.render();
   }
 
@@ -394,6 +406,7 @@ export class ScheduleHolidaysComponent extends BaseComponent {
     this.loadError = null;
     this.renaming = null;
     this.choosing = null;
+    this.pickedCountry = null;
   }
 
   private async load(): Promise<void> {
@@ -445,9 +458,17 @@ export class ScheduleHolidaysComponent extends BaseComponent {
     return Number(this.today.slice(0, 4)) + this.yearOffset;
   }
 
-  /** Whose holidays to offer; the US when neither the host nor the account says. */
+  /**
+   * Whose holidays the list shows: the one picked, else the host's or the
+   * account's country, else the US.
+   */
   private get country(): HolidayCountry {
-    return this.countryOverride ?? (this.submitMode === 'sdk' ? this.accountCountry : null) ?? 'us';
+    return (
+      this.pickedCountry ??
+      this.countryOverride ??
+      (this.submitMode === 'sdk' ? this.accountCountry : null) ??
+      'us'
+    );
   }
 
   /**
@@ -599,21 +620,14 @@ export class ScheduleHolidaysComponent extends BaseComponent {
     return (this.locale.scheduleHolidays.names as Record<string, string>)[key] ?? key;
   }
 
-  private countryName(country: HolidayCountry): string {
-    const l = this.locale.scheduleHolidays;
-    return country === 'us' ? l.countryUS : l.countryCA;
-  }
-
   /**
-   * Every holiday of the country, and under its own heading each holiday of
-   * the other country that is on: those still close the business, so they
-   * stay in view to be switched off.
+   * Every holiday of the picked country. A schedule can close on both
+   * countries' holidays; the calendar shows every one that is on.
    */
   private renderEveryYear(holidays: ScheduleHoliday[]): string {
     const l = this.locale.scheduleHolidays;
     const enabled = new Set(holidays.flatMap((h) => (isNamed(h) ? [h.holiday] : [])));
     const country = this.country;
-    const others = holidayCountries(holidays).filter((c) => c !== country);
     const row = (key: HolidayKey) => {
       const on = enabled.has(key);
       const date = holidayDate(key, this.year);
@@ -625,21 +639,23 @@ export class ScheduleHolidaysComponent extends BaseComponent {
         <span class="ds-row__date">${date ? escape(this.formatDay(date, { month: 'short', day: 'numeric' })) : ''}</span>
       </div>`;
     };
-    const group = (c: HolidayCountry, keys: HolidayKey[]) =>
-      (others.length
-        ? `<h4 class="ds-section__subtitle">${escape(this.countryName(c))}</h4>`
-        : '') + keys.map(row).join('');
+    // On only when every federal holiday is: flipping it on from part-way adds the rest.
+    const allFederal = federalHolidayKeys(country).every((k) => enabled.has(k));
+    const option = (c: HolidayCountry) =>
+      `<option value="${c}" ${c === country ? 'selected' : ''}>${escape(c === 'us' ? l.countryUS : l.countryCA)}</option>`;
     return `<section class="ds-section">
-      <h3 class="ds-section__title">${escape(l.everyYearHeading)}</h3>
-      ${group(country, holidayKeys(country))}
-      ${others
-        .map((c) =>
-          group(
-            c,
-            holidayKeys(c).filter((k) => enabled.has(k))
-          )
-        )
-        .join('')}
+      <div class="ds-section__header">
+        <h3 class="ds-section__title">${escape(l.everyYearHeading)}</h3>
+        <select class="ds-input" data-country aria-label="${escape(l.country)}">
+          ${COUNTRIES.map(option).join('')}
+        </select>
+      </div>
+      <div class="ds-row ds-row--all">
+        <button type="button" class="ds-switch" role="switch" aria-checked="${allFederal}" data-action="federal"
+          aria-label="${escape(l.federalHolidays)}"></button>
+        <span>${escape(l.federalHolidays)}</span>
+      </div>
+      ${holidayKeys(country).map(row).join('')}
     </section>`;
   }
 
@@ -816,11 +832,25 @@ export class ScheduleHolidaysComponent extends BaseComponent {
       this.setHoliday(key, el.getAttribute('aria-checked') !== 'true');
     });
 
+    on('[data-action="federal"]', (el) => {
+      this.focusAfterRender = '[data-action="federal"]';
+      const on = el.getAttribute('aria-checked') !== 'true';
+      if (this.shown)
+        this.apply(setNamedHolidays(this.shown, federalHolidayKeys(this.country), on));
+    });
+
     // Closed days: delete saves at once, a rename on Save.
     on('[data-action="delete"]', (el) => this.deleteClosure(el.dataset.key ?? ''));
     on('[data-action="rename"]', (el) => this.startRename(el.dataset.key ?? ''));
     on('[data-action="rename-save"]', () => this.saveRename());
     on('[data-action="rename-cancel"]', () => this.cancelRename());
+    root.querySelector<HTMLSelectElement>('[data-country]')?.addEventListener('change', (e) => {
+      const value = (e.target as HTMLSelectElement).value;
+      if (value !== 'us' && value !== 'ca') return;
+      this.pickedCountry = value;
+      this.focusAfterRender = '[data-country]';
+      this.render();
+    });
     const renameInput = root.querySelector<HTMLInputElement>('[data-rename]');
     if (renameInput) {
       renameInput.addEventListener('input', () => {

@@ -19,6 +19,19 @@ export function setNamedHoliday(
   return holidays.filter((h) => h.holiday !== key);
 }
 
+/** Turns all of `keys` on (each once) or off, leaving every other entry as it was. */
+export function setNamedHolidays(
+  holidays: ScheduleHoliday[],
+  keys: HolidayKey[],
+  on: boolean
+): ScheduleHoliday[] {
+  const set = new Set(keys);
+  if (!on) return holidays.filter((h) => !isNamed(h) || !set.has(h.holiday));
+  const present = new Set(holidays.flatMap((h) => (isNamed(h) ? [h.holiday] : [])));
+  const missing = keys.filter((k) => !present.has(k));
+  return missing.length ? [...holidays, ...missing.map((holiday) => ({ holiday }))] : holidays;
+}
+
 /** The countries ('us', 'ca') of the named holidays that are on, from their key prefix. */
 export function holidayCountries(holidays: ScheduleHoliday[]): HolidayCountry[] {
   const out = new Set<HolidayCountry>();

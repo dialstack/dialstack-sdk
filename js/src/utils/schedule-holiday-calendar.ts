@@ -55,8 +55,8 @@ const CATALOG: Record<HolidayCountry, [HolidayKey, Rule][]> = {
     ['ca_canada_day', fixed(7, 1)],
     ['ca_civic_day', nth(8, MON, 1)],
     ['ca_labour_day', nth(9, MON, 1)],
-    ['ca_thanksgiving', nth(10, MON, 2)],
     ['ca_truth_and_reconciliation_day', fixed(9, 30)],
+    ['ca_thanksgiving', nth(10, MON, 2)],
     ['ca_remembrance_day', fixed(11, 11)],
     ['ca_christmas_eve', fixed(12, 24)],
     ['ca_christmas_day', fixed(12, 25)],
@@ -127,6 +127,45 @@ function compute(rule: Rule, y: number): string {
 /** The named holidays offered for `country`, in calendar order. */
 export function holidayKeys(country: HolidayCountry): HolidayKey[] {
   return CATALOG[country].map(([key]) => key);
+}
+
+/**
+ * The holidays most businesses close for, added together in one click: the US
+ * federal holidays (5 U.S.C. 6103) and Canada's federal statutory holidays
+ * (Canada Labour Code, s. 166).
+ */
+const FEDERAL: Record<HolidayCountry, HolidayKey[]> = {
+  us: [
+    'us_new_years_day',
+    'us_mlk_day',
+    'us_presidents_day',
+    'us_memorial_day',
+    'us_juneteenth',
+    'us_independence_day',
+    'us_labor_day',
+    'us_columbus_day',
+    'us_veterans_day',
+    'us_thanksgiving',
+    'us_christmas_day',
+  ],
+  ca: [
+    'ca_new_years_day',
+    'ca_good_friday',
+    'ca_victoria_day',
+    'ca_canada_day',
+    'ca_labour_day',
+    'ca_truth_and_reconciliation_day',
+    'ca_thanksgiving',
+    'ca_remembrance_day',
+    'ca_christmas_day',
+    'ca_boxing_day',
+  ],
+};
+
+/** The country's federal holidays, in calendar order. */
+export function federalHolidayKeys(country: HolidayCountry): HolidayKey[] {
+  const federal = new Set(FEDERAL[country]);
+  return holidayKeys(country).filter((k) => federal.has(k));
 }
 
 /** The country a named holiday belongs to. */
