@@ -9,6 +9,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 (`@dialstack/sdk-js`, `-react`, `-webrtc`, `-server`), which release together on
 their own line.
 
+## [0.8.0](https://github.com/dialstack/dialstack-sdk/compare/native-v0.7.0...native-v0.8.0) (2026-12-14)
+
+### Features
+
+- **Emergency calls go to the phone's dialer.** By default, `SoftphoneProvider`
+  and `createPhone()` hand 911, 112 and 933 to the phone's own dialer
+  (`deviceEmergencyDialer`), so the cellular network reports where the caller
+  is, and the softphone no longer asks for an emergency address. Pass
+  `emergencyDialer={null}` to keep placing them over the internet. A device
+  that can't dial, such as an iPad, places them over the internet either way,
+  and so does any device whose dialer fails to start. The dialer is only
+  detected when the app declares the `tel` scheme: in
+  `LSApplicationQueriesSchemes` on iOS, and in the manifest's `<queries>` on
+  Android 11 and later. `phone.call()` rejects with `emergency_handed_off` when
+  the dialer takes the call.
+- **Share the phone's location for 911.** The emergency location pill now
+  offers to share the phone's precise location instead of an emergency
+  address, and an emergency call placed over the internet then carries the
+  phone's position. The SDK reads the location itself through two new optional
+  peer dependencies, `react-native-permissions` (5 or later) and
+  `@react-native-community/geolocation` (3.4 or later): install both and
+  declare the location permission to offer it. Only precise location counts.
+  If the user revokes it, a one-time grant expires, or Android's Location is
+  switched off, location sharing turns off and the pill asks again. While the
+  location is shared there is no emergency pill; offer
+  `phone.disableEmergencyLocation()` in your settings to go back to an
+  address.
+- **Do Not Disturb in the softphone.** `DoNotDisturbButton` sits beside the
+  emergency location pill in `Softphone` and opens two switches: all of the
+  user's devices, or this phone only. `useDoNotDisturb()` reads both settings,
+  with a setter for each. An incoming call that rings through Do Not Disturb
+  because the user dialed 911 in the last two hours says so on its card.
+- **Incoming call details.** `onIncomingCall` receives `callerVerification`,
+  the carrier's STIR/SHAKEN verdict on the caller's number, and
+  `doNotDisturbBypass`, why the call rings through Do Not Disturb; an incoming
+  `Call` carries both. Use `callerVerification` to judge the number, never as
+  proof of who is calling.
+- The consult `Call` that `attendedTransfer()` resolves with has
+  `relatedCall`, the id of the call the transfer started from.
+
+### Bug Fixes
+
+- The dial pad's keys no longer collapse to nothing, and stay at a tappable
+  size on a short screen: the pad overflows instead.
+- The emergency location sheet no longer cuts off its bottom.
+
 ## [0.7.0](https://github.com/dialstack/dialstack-sdk/compare/native-v0.6.0...native-v0.7.0) (2026-12-07)
 
 ### Features
