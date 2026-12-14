@@ -276,12 +276,12 @@ export type IntercomConfig =
  */
 export interface TollFreeLimits {
   /**
-   * Calls one caller ID may have up at once to one toll-free number.
+   * Calls one calling number may have up at once to one toll-free number.
    * @default 3
    */
   caller_concurrent_calls?: number;
   /**
-   * Calls one caller ID may start per minute to one toll-free number.
+   * Calls one calling number may start per minute to one toll-free number.
    * @default 10
    */
   caller_calls_per_minute?: number;
@@ -1205,8 +1205,8 @@ export type CallStatus = 'completed' | 'no-answer' | 'busy' | 'failed' | 'voicem
  * - `blocklist`: the caller is on the account's blocked numbers.
  * - `invalid_caller_id`: a call to a toll-free number with a missing or
  *   invalid caller ID.
- * - `caller_limit`: one caller had too many calls up at once, or started too
- *   many in a minute, to one toll-free number.
+ * - `caller_limit`: one calling number had too many calls up at once, or
+ *   started too many in a minute, to one toll-free number.
  * - `call_cap`: the account's toll-free numbers had as many calls up at once
  *   as its toll-free call cap allows.
  * - `minute_cap`: the account reached its toll-free minute cap for the month.

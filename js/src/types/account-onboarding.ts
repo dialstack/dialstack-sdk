@@ -60,12 +60,12 @@ export interface E911NotificationConfig {
  */
 export interface TollFreeLimits {
   /**
-   * Calls one caller ID may have up at once to one toll-free number.
+   * Calls one calling number may have up at once to one toll-free number.
    * @default 3
    */
   caller_concurrent_calls?: number;
   /**
-   * Calls one caller ID may start per minute to one toll-free number.
+   * Calls one calling number may start per minute to one toll-free number.
    * @default 10
    */
   caller_calls_per_minute?: number;

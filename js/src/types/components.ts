@@ -304,8 +304,8 @@ export type CallStatus = 'completed' | 'no-answer' | 'busy' | 'failed' | 'voicem
  * - `blocklist`: the caller is on the account's blocked numbers.
  * - `invalid_caller_id`: a call to a toll-free number with a missing or
  *   invalid caller ID.
- * - `caller_limit`: one caller had too many calls up at once, or started too
- *   many in a minute, to one toll-free number.
+ * - `caller_limit`: one calling number had too many calls up at once, or
+ *   started too many in a minute, to one toll-free number.
  * - `call_cap`: the account's toll-free numbers had as many calls up at once
  *   as its toll-free call cap allows.
  * - `minute_cap`: the account reached its toll-free minute cap for the month.
