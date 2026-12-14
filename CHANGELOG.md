@@ -5,6 +5,135 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.15.0](https://github.com/dialstack/dialstack-sdk/compare/v3.14.0...v3.15.0) (2026-12-13)
+
+### Features
+
+- **Schedule editors.** Two new components edit one schedule:
+  `ScheduleHours` (`<dialstack-schedule-hours>`), its weekly open hours, and
+  `ScheduleHolidays` (`<dialstack-schedule-holidays>`), its named holidays and
+  other closed days, shown beside a calendar of the year. A holiday picked on
+  the calendar closes the schedule every year or only on that day, and
+  consecutive days picked become one closure. In React they have their own
+  entry points, `@dialstack/sdk-react/schedule-hours` and
+  `@dialstack/sdk-react/schedule-holidays`. Like the other resource editors
+  they have two submit modes (`SubmitMode`): `sdk` loads and saves the
+  schedule by `scheduleId` through the session, and `host` edits
+  `initialValue` and hands each save to `onSaveRequested`, which your app
+  persists. `ScheduleHolidays` also takes `timezone` (which day is "today"),
+  `country` (whose holidays to offer) and a `heading` shown on the year's row.
+  On the **server** SDK, enable them with the `schedule_hours` and
+  `schedule_holidays` account session components.
+- **Schedules in the browser SDK.** `schedules.retrieve()` and
+  `schedules.list()` return the whole `Schedule` (hours, holidays, timezone and
+  hold) instead of only its id and name, and the new `schedules.update()`
+  (`ScheduleUpdateParams`) changes one. The schedule types (`Schedule`,
+  `TimeRange`, `ScheduleHoliday`, `OneOffHoliday`, `NamedHoliday`,
+  `HolidayKey`, `HolidayCountry`, `ScheduleHold`) are exported, along with
+  `holidayKeys()`, `holidayDate()`, `nextHolidayDate()`, `holidayCountry()`,
+  `resolveScheduleTimezone()` and `scheduleLocalDate()`, which give the dates
+  call routing closes a schedule on.
+- **Good Friday and Easter Sunday** are new `HolidayKey` values:
+  `us_good_friday`, `us_easter_sunday` and `ca_easter_sunday`.
+- **react:** `DialPlan` gains the same two submit modes: `submitMode: 'host'`
+  shows `initialValue` and hands each save to `onSaveRequested`
+  (`DialPlanSavePayload`), or to `onCreateRequested` (`DialPlanCreatePayload`)
+  while the dial plan doesn't exist yet.
+- **Unsaved changes.** `AIAgent`, `ScheduleHours` and `ScheduleHolidays` fire
+  `onDirtyChange` (the `dialstack:<component>:dirty-change` event on the web
+  components) when they gain or lose unsaved changes, so your app can warn
+  before the user leaves the page.
+- **Caller ID verification (STIR/SHAKEN).** `CallerVerification` says whether
+  an inbound caller's number passed the carrier's check, and at which
+  attestation level. It is about the number, not the person: don't treat it as
+  proof of identity. It is on `CallLog.caller_verification`, the incoming and
+  ringing call events, and on the **server** SDK also on webhook events, queue
+  call lifecycle events and `ParkedCall`. On **webrtc**, an incoming `Call` has
+  `callerVerification`. The **react** softphone shows a verified badge on an
+  attestation `A` pass and a warning when the check failed
+  (`callerVerificationBadge()`), and `onIncomingCall` receives
+  `callerVerification`.
+- **react: Do Not Disturb in the softphone.** The dial screen has a Do Not
+  Disturb pill beside the emergency location pill. It opens a menu with two
+  switches: all of the user's devices, or this device only. It is
+  exported as `DoNotDisturbMenu`, and `useDoNotDisturb()` reads both settings
+  with a setter for each. An incoming call that rings through Do Not Disturb
+  because the user dialed 911 in the last two hours says so on its card. On
+  **webrtc**, an incoming `Call` has `doNotDisturbBypass`
+  (`DoNotDisturbBypass`) giving the reason, and `onIncomingCall` receives it.
+- **webrtc: Emergency calls on mobile phones.** Two new `PhoneOptions`, both
+  for a phone app (the browser has neither and keeps the emergency address
+  flow):
+  - `emergencyDialer` (`EmergencyDialer`): when the device can place a
+    cellular call, `call()` hands 911, 112 and 933 to the device's own dialer
+    and rejects with the new `emergency_handed_off` code. The cellular
+    network then reports where the caller is, and the softphone stops asking
+    for an emergency address. If the dialer can't be started, the call goes
+    over the internet instead. `handOffEmergencyCall()` and
+    `emergencyNumberOf()` are public for an app that must act before a call
+    is placed. Such an app then passes `call(destination, { emergencyDialer:
+false })` so the dialer is tried only once.
+  - `emergencyLocation` (`EmergencyLocationSource`): the user can share the
+    device's precise location instead of confirming an emergency address. An
+    emergency call then carries the device's position (`DevicePosition`).
+    `enableEmergencyLocation()` asks for permission and turns it on, and
+    `disableEmergencyLocation()` goes back to an address.
+    `phone.emergencyLocation` (`EmergencyLocationMode`) and the
+    `emergencyLocationChange` event follow it. If the permission is lost,
+    location sharing turns off.
+- **webrtc:** the consult `Call` that `attendedTransfer()` resolves with has
+  `relatedCall`, the id of the call the transfer started from.
+- **Canadian agreement.** `TosVariant` gains `canada`, the agreement every
+  Canadian account is on. `Tos.acknowledgments` (`TosAcknowledgment`) lists
+  every checkbox the customer must tick: one on the US agreements, two on the
+  Canadian one. Pass the ticked ones' types to `accept()` (browser,
+  `TosAcceptOptions`) or `acceptTos()` (**server**) in `acknowledgments`; the
+  Canadian agreement is refused without all of them. The onboarding agreement
+  screen shows one checkbox per acknowledgment.
+- **Blocked outbound calls.** `CallBlockedReason` gains `outbound_call_limit`:
+  the account's outbound call limit refused a call it placed.
+- **Device settings:** `features.ringtone` accepts 1 to 10.
+- **server: Live transcripts on listeners.** A listener can stream a live
+  transcript of the call as well as, or instead of, its audio: pass `include`
+  (`ListenerInclude`: `audio`, `transcript`) and `transcript_model` when you
+  create it. The new `calls.updateListener()` (`ListenerUpdateParams`) switches
+  the transcript on or off during the call on the same WebSocket. `MediaStream`
+  emits `transcript` (`MediaStreamTranscriptEvent`: partial and final text per
+  party, with word timings on the audio timeline) and `transcription`
+  (`MediaStreamTranscriptionEvent`: whether text is flowing, and why it isn't).
+  `MediaStreamBeginEvent` gains `listener_id` or `voice_app_id`, so one server
+  can tell listener and voice-app sessions apart.
+- **server: Authenticated media WebSockets.** Listener create and the `attach`
+  action take `stream_auth_token`, sent as `Authorization: Bearer` on the
+  WebSocket upgrade so your server can check the connection is from
+  DialStack.
+- **server: Who holds a party.** Each `CallParty` of a call in progress has
+  `hold` (`CallPartyHold`), null unless the party is on hold. Its `source`
+  (`CallHoldSource`) says whether the hold came from the API or from the other
+  side's phone. `POST /v1/calls/{call_id}/unhold` does not end a phone's
+  hold.
+
+### Bug Fixes
+
+- `list()` on schedules, ring groups, call queues, dial plans, voice apps, AI
+  agents, shared voicemail boxes, audio clips, users, locations and extensions
+  returned only the API's first page. Without a `limit` they now return every
+  item, and throw `ApiError` if any page fails. A `limit` still returns one
+  page of that many.
+- A write that gets no answer within 60 seconds now fails instead of holding
+  every later write from the same instance.
+- **react:** `DialPlan`'s audio clip and AI agent pickers list every item, not
+  only the newest page.
+- US port orders take a five-digit ZIP code: `SUPPORTED_COUNTRIES` rejects a
+  ZIP+4, which the carrier refuses.
+- `@dialstack/sdk-js` bundles its country and region data instead of
+  installing `country-region-data` as a dependency.
+- The porting calendar is checked against the carrier's 2027 holidays,
+  including the observed Christmas days.
+- **server:** `DialStack.webhooks.constructEvent()` throws `DialStackError` for a
+  malformed timestamp or a signature of the wrong length, instead of letting a
+  `RangeError` through.
+
 ## [3.14.0](https://github.com/dialstack/dialstack-sdk/compare/v3.13.0...v3.14.0) (2026-12-06)
 
 ### Features
