@@ -311,6 +311,12 @@ export type CallStatus = 'completed' | 'no-answer' | 'busy' | 'failed' | 'voicem
  * - `minute_cap`: the account reached its toll-free minute cap for the month.
  * - `outbound_call_limit`: the account's outbound call limit refused a call it
  *   placed: too many outbound calls up at once, or started too fast.
+ * - `busy_on_other_user_agent`: a user agent (a desk phone, one softphone
+ *   session, or the number the user's calls forward to) placed the call while
+ *   its user was on a call on another one. All of a user's calls stay on one
+ *   user agent.
+ * - `user_live_call_limit`: the call was placed while its user already had two
+ *   live calls, neither on hold.
  */
 export type CallBlockedReason =
   | 'blocklist'
@@ -318,7 +324,9 @@ export type CallBlockedReason =
   | 'caller_limit'
   | 'call_cap'
   | 'minute_cap'
-  | 'outbound_call_limit';
+  | 'outbound_call_limit'
+  | 'busy_on_other_user_agent'
+  | 'user_live_call_limit';
 
 /**
  * Query parameters for `calls.summary`. The same filters as `calls.list`, so a
