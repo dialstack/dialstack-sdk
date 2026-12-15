@@ -42,3 +42,19 @@ test('a call remembered twice before its socket arrives outlives the first expir
     mock.timers.reset();
   }
 });
+
+test('a hand-back entry carries its target and lives past the default expiry', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    rememberCall('call_4', details, { handBackFrom: '1001', ttlMs: 90_000 });
+    mock.timers.tick(89_000);
+    assert.deepEqual(takeCall('call_4'), { ...details, handBackFrom: '1001' });
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('a plain entry has no hand-back target', () => {
+  rememberCall('call_5', details);
+  assert.equal(takeCall('call_5')?.handBackFrom, undefined);
+});

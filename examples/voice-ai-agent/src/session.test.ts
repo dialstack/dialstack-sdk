@@ -197,3 +197,54 @@ test('a short final part gets its own mark', async () => {
     ['i1', 201],
   ]);
 });
+
+test('a hand-back session tells the agent the transfer failed, without logging it', async () => {
+  const callId = `call_${++n}`;
+  rememberCall(
+    callId,
+    { accountId: 'acct_1', fromNumber: '+15550000001', toNumber: '+15550000002' },
+    { handBackFrom: '1001' }
+  );
+  const stream = new FakeStream();
+  const provider = new FakeProvider() as FakeProvider & { texts: string[]; sendText?: unknown };
+  provider.texts = [];
+  provider.sendText = (t: string) => provider.texts.push(t);
+  runSession({
+    stream: stream as unknown as MediaStream,
+    makeProvider: () => provider as unknown as VoiceProvider,
+    transfer: async () => undefined,
+  });
+  stream.emit('begin', {
+    event: 'begin',
+    call_id: callId,
+    account_id: 'acct_1',
+    protocol_version: '2.2',
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(provider.texts.length, 1);
+  assert.match(provider.texts[0], /1001/);
+  assert.match(provider.texts[0], /didn't go through/);
+});
+
+test('a hand-back to a provider without sendText still starts the session', async () => {
+  const callId = `call_${++n}`;
+  rememberCall(
+    callId,
+    { accountId: 'acct_1', fromNumber: '+15550000001', toNumber: '+15550000002' },
+    { handBackFrom: '1001' }
+  );
+  const stream = new FakeStream();
+  runSession({
+    stream: stream as unknown as MediaStream,
+    makeProvider: () => new FakeProvider() as unknown as VoiceProvider,
+    transfer: async () => undefined,
+  });
+  stream.emit('begin', {
+    event: 'begin',
+    call_id: callId,
+    account_id: 'acct_1',
+    protocol_version: '2.2',
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(stream.closed, false);
+});

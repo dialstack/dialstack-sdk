@@ -7,7 +7,7 @@ import type { Request, Response } from 'express';
 import { DialStack } from '@dialstack/sdk-server';
 import type { WebhookEvent } from '@dialstack/sdk-server';
 import { logger } from './logger.js';
-import { rememberCall } from './calls.js';
+import { rememberCall, type CallerDetails } from './calls.js';
 import { handOffToRetell, type RetellOptions } from './retell.js';
 
 export interface WebhookConfig {
@@ -23,15 +23,52 @@ export interface WebhookConfig {
   retell?: RetellOptions;
 }
 
-/** Replace the call's running `attach` with a `transfer`, handing the caller off. */
+const DEFAULT_TRANSFER_TIMEOUT_S = 30;
+// Beyond the transfer timeout, time for DialStack to reopen the media socket.
+const HAND_BACK_MARGIN_MS = 30_000;
+
+/** `TRANSFER_TIMEOUT` in seconds (1-3600, the API's range); unset is 30. */
+export function parseTransferTimeout(env: Record<string, string | undefined>): number {
+  const raw = env.TRANSFER_TIMEOUT;
+  if (raw === undefined || raw === '') return DEFAULT_TRANSFER_TIMEOUT_S;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 3600) {
+    throw new Error(
+      `TRANSFER_TIMEOUT must be a whole number of seconds from 1 to 3600, got "${raw}"`
+    );
+  }
+  return n;
+}
+
+/**
+ * Try the target; if nobody takes the call the transfer fails and the next
+ * action runs, which puts the agent back on the call. The hangup only runs if
+ * that attach fails too, so the caller is never left on a silent line.
+ */
+export function transferActions(mediaWsUrl: string, target: string, timeoutS: number) {
+  return [
+    { type: 'transfer' as const, target, mode: 'supervised' as const, timeout: timeoutS },
+    { type: 'attach' as const, url: mediaWsUrl },
+    { type: 'hangup' as const },
+  ];
+}
+
 export function makeTransfer(cfg: WebhookConfig) {
   const ds = new DialStack(cfg.apiKey, { apiUrl: cfg.apiBase });
-  return (callId: string, accountId: string, target: string) =>
-    ds.calls.update(
+  const timeoutS = parseTransferTimeout(process.env);
+  return (callId: string, caller: CallerDetails, target: string) => {
+    // The returning media socket is only accepted for a remembered call.
+    rememberCall(callId, caller, {
+      handBackFrom: target,
+      ttlMs: timeoutS * 1000 + HAND_BACK_MARGIN_MS,
+    });
+    return ds.calls.update(
       callId,
-      { actions: [{ type: 'transfer' as const, target }] },
-      { dialstackAccount: accountId }
+      { actions: transferActions(cfg.mediaWsUrl, target, timeoutS) },
+      // No retries: a resent update would restart a transfer already ringing.
+      { dialstackAccount: caller.accountId, maxNetworkRetries: 0 }
     );
+  };
 }
 
 export function makeWebhookHandler(cfg: WebhookConfig) {

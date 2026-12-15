@@ -6,21 +6,37 @@
 
 const TTL_MS = 60_000;
 
-interface CallerDetails {
+export interface CallerDetails {
   accountId: string;
   fromNumber: string;
   toNumber: string;
+  /** Set on a hand-back: the target nobody answered at. */
+  handBackFrom?: string;
 }
 
 // Each entry owns its expiry, so remembering a call again (attaching its
 // agent a second time) is never cut short by the earlier entry's timer.
 const pending = new Map<string, { details: CallerDetails; expiry: NodeJS.Timeout }>();
 
-export function rememberCall(callId: string, details: CallerDetails): void {
+export interface RememberOptions {
+  /** The call comes back after a failed transfer to this target. */
+  handBackFrom?: string;
+  /** Hold the entry this long; a supervised transfer needs its timeout plus a margin. */
+  ttlMs?: number;
+}
+
+export function rememberCall(
+  callId: string,
+  details: CallerDetails,
+  { handBackFrom, ttlMs = TTL_MS }: RememberOptions = {}
+): void {
   clearTimeout(pending.get(callId)?.expiry);
-  const expiry = setTimeout(() => pending.delete(callId), TTL_MS);
+  const expiry = setTimeout(() => pending.delete(callId), ttlMs);
   expiry.unref?.();
-  pending.set(callId, { details, expiry });
+  pending.set(callId, {
+    details: handBackFrom === undefined ? details : { ...details, handBackFrom },
+    expiry,
+  });
 }
 
 export function takeCall(callId: string): CallerDetails | undefined {

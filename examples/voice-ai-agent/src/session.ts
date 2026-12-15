@@ -19,7 +19,7 @@
 //   6. Either side closing closes the other side.
 
 import { logger } from './logger.js';
-import { takeCall } from './calls.js';
+import { takeCall, type CallerDetails } from './calls.js';
 import type { AudioMeta, CallInfo, VoiceProvider } from './providers/provider.js';
 import type {
   MediaStream,
@@ -59,7 +59,7 @@ export interface SessionOptions {
   stream: MediaStream;
   /** Called once the call is known, so a provider can be chosen per call. */
   makeProvider: (call: CallInfo) => VoiceProvider;
-  transfer: (callId: string, accountId: string, target: string) => Promise<unknown>;
+  transfer: (callId: string, caller: CallerDetails, target: string) => Promise<unknown>;
 }
 
 export function runSession({ stream, makeProvider, transfer }: SessionOptions): void {
@@ -111,8 +111,8 @@ export function runSession({ stream, makeProvider, transfer }: SessionOptions): 
     provider.on('audio', (ulaw, meta) => forwardProviderAudio(ulaw, meta));
     provider.on('interrupt', () => clearProviderAudio());
     provider.on('transfer', (args, done) => {
-      // The transfer replaces the running attach; DialStack then closes this
-      // media socket, which ends the session.
+      // DialStack closes this media socket once the transfer starts. If nobody
+      // takes the call it reopens one, as a new hand-back session.
       const resolved = resolveTransferTarget(args, process.env);
       if ('error' in resolved) {
         // Only the extension: the other arguments are model-written from what
@@ -123,7 +123,7 @@ export function runSession({ stream, makeProvider, transfer }: SessionOptions): 
       }
       const { target } = resolved;
       log.info({ target }, 'transferring the caller');
-      transfer(begin.call_id, call.accountId, target).then(
+      transfer(begin.call_id, call, target).then(
         () => done(),
         (err: unknown) => {
           log.error({ err }, 'transfer failed');
@@ -148,6 +148,17 @@ export function runSession({ stream, makeProvider, transfer }: SessionOptions): 
       log.error({ err }, 'provider connect failed');
       closeAll('provider connect failed');
       return;
+    }
+
+    if (call.handBackFrom !== undefined) {
+      // Only the target, which we chose: no model-written or caller content.
+      if (provider.sendText) {
+        provider.sendText(
+          `The transfer to ${call.handBackFrom} didn't go through, and the caller is back with you. Tell the caller, and offer to help or take a message.`
+        );
+      } else {
+        log.warn('provider cannot take text turns; the agent is not told the transfer failed');
+      }
     }
   });
 
