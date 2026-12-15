@@ -98,7 +98,8 @@ export interface CallEntry {
   /**
    * This leg's STABLE role in an attended transfer, or null. Role — not which
    * call is active — tells the UI which leg to Complete-bridge ('original') and
-   * which is the consult target; preserved across `switchActive`.
+   * which is the consult target; preserved across `switchActive`, and across a
+   * merge so a split returns to the consult.
    */
   transferRole: 'original' | 'consult' | null;
   /** Whether this leg is part of the local conference. Every merged leg is live and un-held. */
@@ -134,10 +135,18 @@ export interface UseCallsResult {
   /** Attended transfer step 1: hold `activeCall` and dial `destination` as a consult leg. */
   startAttendedTransfer: (destination: string) => Promise<void>;
 
-  /** Attended transfer step 2: bridge the held original to the consult. No-op unless consult is answered. */
+  /**
+   * Attended transfer step 2: bridge the held original to the consult. No-op unless
+   * consult is answered. Also works while the two are merged: the local user drops
+   * out and leaves them talking.
+   */
   completeAttendedTransfer: () => void;
 
-  /** Abandon an attended transfer: hang up the consult, resume the held original. */
+  /**
+   * Abandon an attended transfer: hang up the consult, resume the held original.
+   * While merged, this ends the conference first: the consult party is dropped
+   * and the call carries on with the original.
+   */
   cancelAttendedTransfer: () => void;
 
   /** Calls bridged into a local three-way conference, or empty when not merged. */
@@ -152,16 +161,26 @@ export interface UseCallsResult {
    */
   conferenceAudio: MediaStream | null;
 
-  /** Whether `mergeCalls()` would do anything: two connected calls, no transfer, local mixing available. */
+  /**
+   * Whether `mergeCalls()` would do anything: exactly two connected calls and local
+   * mixing available. The two may be an attended transfer's original and answered consult.
+   */
   canMerge: boolean;
 
   /**
    * Bridge the active + held calls into one locally-mixed conversation (no server
    * conference). Every leg is resumed — a merged leg must not stay held or its media stops.
+   * Merging an attended transfer's two legs keeps the transfer: it can still be
+   * completed or cancelled (dropping the consult party), and `splitMerge()`
+   * returns to the consult.
    */
   mergeCalls: () => void;
 
-  /** End the conference; legs survive as ordinary concurrent calls (first active, rest held). */
+  /**
+   * End the conference; legs survive as concurrent calls (first active, rest held).
+   * After merging an attended transfer, this is the consult again: consult active,
+   * original held, ready to complete or cancel.
+   */
   splitMerge: () => void;
 
   /**
@@ -821,9 +840,12 @@ export function useCalls(
     const entries = callsRef.current;
     if (entries.length !== MAX_CONFERENCE_LEGS) return;
     if (!entries.every((e) => e.call.isConnected) || !supportsConference()) return;
-    const connected = entries.map((e) => e.call);
-    // A transfer's two legs already mean something specific.
-    if (callsRef.current.some((e) => e.transferRole !== null)) return;
+    // A consult goes first so it anchors the merge: a split then leaves the
+    // consult active and the original held, the transfer the merge came from.
+    const consult = consultCallRef.current;
+    const connected = entries
+      .map((e) => e.call)
+      .sort((a, b) => Number(b === consult) - Number(a === consult));
     // Hold is a server-side media stop, so a held leg would sit silent in the
     // conference. Before building the graph, so the tracks are live.
     const resumed: Call[] = [];
@@ -858,7 +880,7 @@ export function useCalls(
       const e = err as PhoneError;
       handlers.current.onError?.({ code: e.code ?? 'call_failed', message: e.message });
     }
-  }, [callsRef, conferenceRef, handlers, rerender]);
+  }, [callsRef, conferenceRef, consultCallRef, handlers, rerender]);
 
   const splitNow = useCallback(() => {
     const conference = conferenceRef.current;
@@ -867,17 +889,18 @@ export function useCalls(
     conferenceRef.current = null;
     // The anchor stays active; the rest become held, which is what the multi-call
     // UI already knows how to render.
-    for (const entry of callsRef.current) {
-      // Not gated on state === 'active': a merge-time resume() only sends the
-      // frame, so a leg split moments later may still read 'held' while the echo
-      // is in flight — and would then never be re-held. hold() itself no-ops
-      // unless the call is active, which is the correct filter.
-      if (entry.merged && !entry.active) {
-        try {
-          entry.call.hold();
-        } catch {
-          // Best-effort — the leg may have ended.
-        }
+    const merged = callsRef.current.filter((e) => e.merged);
+    // With any leg live, a leg still reading 'held' is one whose merge-time
+    // resume() echo is in flight: hold() would skip it and the echo would leave it
+    // live. With none live, the conference itself is held and stays that way.
+    const live = merged.some((e) => e.call.state === 'active');
+    for (const entry of merged) {
+      if (entry.active) continue;
+      try {
+        if (live && entry.call.state === 'held') entry.call.holdAfterResume();
+        else entry.call.hold();
+      } catch {
+        // Best-effort — the leg may have ended.
       }
     }
     dispatch({ type: 'unmerged' });
@@ -981,6 +1004,8 @@ export function useCalls(
     // it being the currently-focused call. (The UI also gates the button.)
     const original = transferOriginalRef.current;
     const consult = consultCallRef.current;
+    // Also while merged: the mixer keeps the two parties hearing each other
+    // until the server bridges them, and each leg's `ended` tears it down.
     if (!original || !consult || !consult.isConnected) return;
     // Complete and Cancel share a window: either one ends the transfer.
     throttle('finishTransfer', () => {
@@ -998,6 +1023,15 @@ export function useCalls(
     const original = transferOriginalRef.current;
     if (!consult) return;
     throttle('finishTransfer', () => {
+      // Merged: take the mixer down first. The consult is unwired below, so its
+      // `ended` would never reach the handler that otherwise disposes it, and the
+      // original would stay attached to a one-leg conference.
+      const conference = conferenceRef.current;
+      if (conference) {
+        conference.dispose();
+        conferenceRef.current = null;
+        dispatch({ type: 'unmerged' });
+      }
       consult.hangup();
       // hangup() only sends the request; the consult's `ended` echo isn't guaranteed
       // for an unanswered outbound leg, so unwire now or its listeners (and the hook
@@ -1006,7 +1040,7 @@ export function useCalls(
       if (original?.state === 'held') original.resume();
       dispatch({ type: 'cancelConsult' });
     });
-  }, [unwireCall, consultCallRef, transferOriginalRef, throttle]);
+  }, [unwireCall, conferenceRef, consultCallRef, transferOriginalRef, throttle]);
 
   // Wire the phone's incoming-call event for the CURRENT phone instance. Keyed on
   // phone identity, so a reconnect re-runs this (unwiring the old phone, attaching
@@ -1092,7 +1126,6 @@ export function useCalls(
     // and its Answer isn't disabled while merged, so it must not slip past here.
     calls.length === MAX_CONFERENCE_LEGS &&
     calls.every((e) => e.call.isConnected) &&
-    !calls.some((e) => e.transferRole !== null) &&
     supportsConference();
 
   return {

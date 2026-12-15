@@ -93,7 +93,11 @@ export const OngoingCall: React.FC = () => {
   // transfer legs. With switchable focus the active call can be a third unrelated
   // call — showing the banner then would name the wrong "other leg" and Complete
   // would bridge legs the user isn't looking at.
-  const focusInTransfer = inTransfer && (call === consultCall || call === transferOriginal);
+  // Merged, the two legs are one conversation: no switching between them, and
+  // Cancel would hang up a party. Only Complete (drop out, leave them talking) stays.
+  const focusInTransfer =
+    inTransfer && !isMerged && (call === consultCall || call === transferOriginal);
+  const mergedTransfer = inTransfer && isMerged;
   const transferOther = focusInTransfer
     ? call === consultCall
       ? transferOriginal
@@ -101,7 +105,8 @@ export const OngoingCall: React.FC = () => {
     : null;
   // Bridge only once the consult target is answered — active OR held (the user
   // may have switched focus, holding the consult). Not while it's still ringing.
-  const canComplete = focusInTransfer && consultCall !== null && consultCall.isConnected;
+  const canComplete =
+    (focusInTransfer || mergedTransfer) && consultCall !== null && consultCall.isConnected;
   // A merged leg is un-held, so it normally wouldn't be here — but the server's
   // resume echo lands a beat later, and without this the other party flickers as
   // an "On hold" card in between.
@@ -189,6 +194,7 @@ export const OngoingCall: React.FC = () => {
       conferenceParties={mergedCalls.map(summarize)}
       conferenceLabel={t('conferenceLabel')}
       transferOther={focusInTransfer && transferOther ? summarize(transferOther) : null}
+      mergedTransfer={mergedTransfer}
       canCompleteTransfer={canComplete && !reconnecting}
       onSwitchToTransferOther={() => transferOther && switchToCall(transferOther)}
       onCancelTransfer={cancelAttendedTransfer}

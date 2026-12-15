@@ -88,7 +88,8 @@ export function controlButtonRules(scope: string): string {
   return `
     .${scope} .ds-control {
       display: flex; flex-direction: column; align-items: center; gap: 6px;
-      border: none; background: transparent; cursor: pointer;
+      /* The browser's default side padding narrows the label enough to wrap "Merge calls". */
+      padding-inline: 0; border: none; background: transparent; cursor: pointer;
       color: var(--dsd-text); font-family: inherit;
     }
     .${scope} .ds-control-glyph {

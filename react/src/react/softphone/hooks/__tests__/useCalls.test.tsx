@@ -1402,34 +1402,163 @@ describe('useCalls local conference (merge)', () => {
     expect(rendered.result.current.canMerge).toBe(true);
   });
 
-  it('does not offer merge during an attended transfer', async () => {
-    const { result, original } = (() => {
-      const rendered = renderHook(() => useComposed({ token: 'tok' }));
-      act(() => phone().emit('connected'));
-      const call = new FakeCall('outbound', '', null, '+1000');
-      phone().nextCall = call;
-      return { ...rendered, original: call };
-    })();
+  async function withConsult(answered = true) {
+    const rendered = renderHook(() => useComposed({ token: 'tok' }));
+    act(() => phone().emit('connected'));
+    const original = new FakeCall('outbound', '', null, '+1000');
+    phone().nextCall = original;
     await act(async () => {
-      await result.current.placeCall('+1000');
+      await rendered.result.current.placeCall('+1000');
     });
     act(() => {
       original.state = 'active';
       original.emit('answered');
     });
     await act(async () => {
-      await result.current.startAttendedTransfer('+2000');
+      await rendered.result.current.startAttendedTransfer('+2000');
     });
-    act(() => {
-      original.consult!.state = 'active';
-      original.consult!.emit('answered');
-    });
+    const consult = original.consult!;
+    if (answered) {
+      act(() => {
+        consult.state = 'active';
+        consult.emit('answered');
+      });
+    }
+    return { ...rendered, original, consult };
+  }
 
-    // Two connected legs exist, but they already mean "bridge these two and drop
-    // out" — merging them instead would be ambiguous.
+  it('does not offer merge while the consult is still ringing', async () => {
+    const { result } = await withConsult(false);
     expect(result.current.consultCall).not.toBeNull();
     expect(result.current.canMerge).toBe(false);
   });
+
+  it('merges the held original and the answered consult into a three-way', async () => {
+    const { result, original, consult } = await withConsult();
+    expect(result.current.canMerge).toBe(true);
+    expect(original.state).toBe('held');
+
+    act(() => result.current.mergeCalls());
+
+    expect(result.current.isMerged).toBe(true);
+    expect(result.current.mergedCalls).toHaveLength(2);
+    // Held is a server-side media stop: the caller would be silent in the mix.
+    expect(original.resumeCalls).toBe(1);
+    expect(consult.hangupCalls).toBe(0);
+    // The transfer is suspended, not forgotten: a split returns to it.
+    expect(result.current.consultCall).toBe(consult);
+    expect(result.current.transferOriginal).toBe(original);
+    expect(result.current.activeCall).toBe(consult);
+  });
+
+  it('completes the transfer straight from the merge, leaving the two parties talking', async () => {
+    const { result, original, consult } = await withConsult();
+    act(() => result.current.mergeCalls());
+
+    act(() => result.current.completeAttendedTransfer());
+    expect(original.completeTransferCalls).toBe(1);
+    // Kept up until the server bridges them: tearing it down first would cut
+    // the two parties off from each other in between.
+    expect(result.current.isMerged).toBe(true);
+
+    act(() => {
+      original.state = 'ended';
+      original.emit('ended', 'transferred');
+      consult.state = 'ended';
+      consult.emit('ended', 'transferred');
+    });
+    expect(result.current.isMerged).toBe(false);
+    expect(original.conference).toBeNull();
+    expect(consult.conference).toBeNull();
+    expect(result.current.calls).toEqual([]);
+  });
+
+  it('cancelling while merged drops the consult and keeps the caller', async () => {
+    const { result, original, consult } = await withConsult();
+    act(() => result.current.mergeCalls());
+
+    act(() => result.current.cancelAttendedTransfer());
+
+    expect(consult.hangupCalls).toBe(1);
+    expect(original.hangupCalls).toBe(0);
+    expect(result.current.isMerged).toBe(false);
+    // Detached, or the caller's mute and hold would keep routing to a dead mix.
+    expect(original.conference).toBeNull();
+    expect(consult.conference).toBeNull();
+    expect(result.current.activeCall).toBe(original);
+    expect(result.current.consultCall).toBeNull();
+    expect(result.current.transferOriginal).toBeNull();
+  });
+
+  it('splitting a merged transfer returns to the consult, ready to complete', async () => {
+    const { result, original, consult } = await withConsult();
+    act(() => result.current.mergeCalls());
+    const holdsBefore = original.holdCalls;
+
+    afterThrottle();
+    act(() => result.current.splitMerge());
+
+    expect(result.current.isMerged).toBe(false);
+    expect(result.current.activeCall).toBe(consult);
+    expect(original.holdCalls).toBe(holdsBefore + 1);
+    expect(original.state).toBe('held');
+    expect(result.current.consultCall).toBe(consult);
+    expect(result.current.transferOriginal).toBe(original);
+
+    act(() => result.current.completeAttendedTransfer());
+    expect(original.completeTransferCalls).toBe(1);
+  });
+
+  it('holds the caller on a split that lands before its resume echo', async () => {
+    const { result, original } = await withConsult();
+    original.echoResume = false;
+    act(() => result.current.mergeCalls());
+    expect(original.state).toBe('held');
+    const holdsBefore = original.holdCalls;
+
+    afterThrottle();
+    act(() => result.current.splitMerge());
+
+    // hold() would skip a call still reading 'held'; the echo would then
+    // leave the caller live behind an "on hold" banner.
+    expect(original.holdCalls).toBe(holdsBefore + 1);
+  });
+
+  it('does not re-hold anything when splitting a held conference', async () => {
+    const { result, original, consult } = await withConsult();
+    act(() => result.current.mergeCalls());
+    afterThrottle();
+    act(() => result.current.holdConference(true));
+    const holdsBefore = original.holdCalls + consult.holdCalls;
+
+    afterThrottle();
+    act(() => result.current.splitMerge());
+
+    expect(original.holdCalls + consult.holdCalls).toBe(holdsBefore);
+  });
+
+  it.each(['consult', 'original'] as const)(
+    'leaves an ordinary call when the merged %s hangs up',
+    async (leaving) => {
+      const { result, original, consult } = await withConsult();
+      act(() => result.current.mergeCalls());
+      const [gone, survivor] = leaving === 'consult' ? [consult, original] : [original, consult];
+
+      act(() => {
+        gone.state = 'ended';
+        gone.emit('ended', 'hangup');
+      });
+
+      expect(result.current.isMerged).toBe(false);
+      expect(survivor.conference).toBeNull();
+      expect(result.current.activeCall).toBe(survivor);
+      expect(result.current.consultCall).toBeNull();
+      expect(result.current.transferOriginal).toBeNull();
+      expect(result.current.calls).toEqual([
+        expect.objectContaining({ call: survivor, transferRole: null, transferPeer: null }),
+      ]);
+    }
+  );
 
   it('merges both legs and resumes the held one', async () => {
     const { result, first, second } = await withTwoCalls();

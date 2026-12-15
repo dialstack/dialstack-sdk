@@ -31,6 +31,8 @@ export interface OngoingCallViewProps extends SoftphoneViewChrome {
   conferenceLabel: string;
 
   transferOther: PeerSummary | null;
+  /** The conference is an attended transfer's two legs, so it can still be completed. */
+  mergedTransfer?: boolean;
   canCompleteTransfer: boolean;
   onSwitchToTransferOther: () => void;
   onCancelTransfer: () => void;
@@ -96,6 +98,7 @@ export const OngoingCallView: React.FC<OngoingCallViewProps> = ({
   conferenceParties,
   conferenceLabel,
   transferOther,
+  mergedTransfer = false,
   canCompleteTransfer,
   onSwitchToTransferOther,
   onCancelTransfer,
@@ -173,6 +176,21 @@ export const OngoingCallView: React.FC<OngoingCallViewProps> = ({
               >
                 {t('cancel')}
               </button>
+              <button
+                type="button"
+                className="ds-e911-btn"
+                disabled={!canCompleteTransfer}
+                onClick={onCompleteTransfer}
+              >
+                {t('transferComplete')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isMerged && mergedTransfer && !panelOpen && (
+          <div className="ds-transfer-banner">
+            <div className="ds-consult-actions">
               <button
                 type="button"
                 className="ds-e911-btn"

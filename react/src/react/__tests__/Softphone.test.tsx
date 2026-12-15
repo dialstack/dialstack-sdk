@@ -1228,6 +1228,60 @@ describe('Softphone merge (local conference)', () => {
     expect(screen.queryByLabelText('Transfer')).not.toBeInTheDocument();
   });
 
+  /** An attended transfer whose consult has answered. */
+  async function withAnsweredConsult() {
+    renderSoftphone();
+    act(() => phone().emit('connected'));
+    const alice = new FakeCall('inbound', '+14155550001', 'Alice', 'me');
+    act(() => phone().emit('incoming', alice));
+    act(() => {
+      alice.state = 'active';
+      alice.emit('answered');
+    });
+    fireEvent.click(screen.getByLabelText('Transfer'));
+    fireEvent.change(screen.getByLabelText('Transfer to…'), {
+      target: { value: '5559999' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Consult first'));
+    });
+    const consult = alice.consult!;
+    act(() => {
+      consult.state = 'active';
+      consult.emit('answered');
+    });
+    return { alice, consult };
+  }
+
+  it('merges a consult with the caller, keeping only Complete transfer', async () => {
+    const { alice, consult } = await withAnsweredConsult();
+
+    fireEvent.click(screen.getByLabelText('Merge calls'));
+
+    expect(screen.getByLabelText('Split')).toBeEnabled();
+    expect(document.querySelector('.ds-conference-parties')).not.toBeNull();
+    // Switching between the legs or cancelling makes no sense inside one
+    // conversation; dropping out and leaving the two talking does.
+    expect(screen.queryByText('Cancel')).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.ds-held-call')).toHaveLength(0);
+    fireEvent.click(screen.getByText('Complete transfer'));
+    expect(alice.completeTransfer).toHaveBeenCalled();
+    expect(consult.hangup).not.toHaveBeenCalled();
+  });
+
+  it('splitting a merged consult brings the transfer banner back', async () => {
+    const { alice } = await withAnsweredConsult();
+    fireEvent.click(screen.getByLabelText('Merge calls'));
+
+    afterThrottle();
+    fireEvent.click(screen.getByLabelText('Split'));
+
+    expect(screen.getByText('Cancel')).toBeInTheDocument();
+    expect(screen.getByText('Complete transfer')).toBeEnabled();
+    expect(screen.getByLabelText('Switch to this call: Alice')).toBeInTheDocument();
+    expect(alice.state).toBe('held');
+  });
+
   it('hides Merge where the platform cannot mix (React Native)', async () => {
     delete (globalThis as Record<string, unknown>).AudioContext;
     delete (globalThis as Record<string, unknown>).webkitAudioContext;

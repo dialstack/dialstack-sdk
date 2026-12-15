@@ -547,6 +547,18 @@ const AllCells: React.FC = () => (
         ],
       })}
     </Cell>
+    <Cell label="conference · attended transfer">
+      {ongoing({
+        isMerged: true,
+        canMerge: true,
+        mergedTransfer: true,
+        canCompleteTransfer: true,
+        conferenceParties: [
+          PEER,
+          { id: 'c2', name: 'Bob Chen', number: null, avatar: { initials: 'BC' } },
+        ],
+      })}
+    </Cell>
     <Cell label="attended transfer">
       {ongoing({
         transferOther: { id: 'c2', name: 'Bob Chen', number: null, avatar: { initials: 'BC' } },
