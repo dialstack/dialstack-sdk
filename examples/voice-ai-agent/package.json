@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint 'src/**/*.ts'",
     "format": "prettier --write 'src/**/*.ts'",
-    "test": "node --import tsx --test src/transfer-target.test.ts src/providers/telnyx.test.ts src/providers/elevenlabs.test.ts src/providers/openai.test.ts src/providers/vapi.test.ts src/providers/gemini.test.ts src/retell.test.ts src/calls.test.ts src/webhook.test.ts src/session.test.ts"
+    "test": "node --import tsx --test src/media-auth.test.ts src/server.test.ts src/transfer-target.test.ts src/transfer-guidance.test.ts src/providers/telnyx.test.ts src/providers/elevenlabs.test.ts src/providers/openai.test.ts src/providers/vapi.test.ts src/providers/gemini.test.ts src/retell.test.ts src/calls.test.ts src/webhook.test.ts src/session.test.ts src/warm/control.test.ts src/warm/events.test.ts src/warm/warm.test.ts src/warm/desk.test.ts src/warm/bounded-set.test.ts src/warm/brief.test.ts src/warm/hold-gate.test.ts src/warm/openai-roles.test.ts src/warm/relay.test.ts"
   },
   "dependencies": {
     "@dialstack/sdk-server": "file:../../server",

@@ -115,9 +115,9 @@ export function runSession({ stream, makeProvider, transfer }: SessionOptions): 
       // takes the call it reopens one, as a new hand-back session.
       const resolved = resolveTransferTarget(args, process.env);
       if ('error' in resolved) {
-        // Only the extension: the other arguments are model-written from what
-        // the caller said, which stays out of the logs (see LOG_TRANSCRIPTS).
-        log.warn({ extension: args.extension, reason: resolved.error.message }, 'transfer refused');
+        // The arguments are model-written from what the caller said, which stays
+        // out of the logs (see LOG_TRANSCRIPTS): a fixed reason only.
+        log.warn({ reason: 'extension not allowed' }, 'transfer refused');
         done(resolved.error);
         return;
       }

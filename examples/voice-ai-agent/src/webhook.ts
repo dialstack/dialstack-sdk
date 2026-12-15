@@ -19,8 +19,24 @@ export interface WebhookConfig {
   webhookSecret: string;
   /** Public wss:// URL of this server's /media endpoint. Unused with `retell`. */
   mediaWsUrl: string;
+  /** Sent on every attach as `stream_auth_token`; /media refuses an upgrade without it. */
+  mediaAuthToken?: string;
   /** Hand each call to this Retell agent over SIP instead of attaching /media. */
   retell?: RetellOptions;
+  /** How `transfer_to_human` hands the caller off. Default: supervised. */
+  transferMode?: TransferMode;
+}
+
+export type TransferMode = 'supervised' | 'blind';
+
+/** `TRANSFER_MODE`: `supervised` (the default) or `blind`. */
+export function parseTransferMode(env: Record<string, string | undefined>): TransferMode {
+  const raw = env.TRANSFER_MODE;
+  if (raw === undefined || raw === '') return 'supervised';
+  if (raw !== 'supervised' && raw !== 'blind') {
+    throw new Error(`TRANSFER_MODE must be "supervised" or "blind", got "${raw}"`);
+  }
+  return raw;
 }
 
 const DEFAULT_TRANSFER_TIMEOUT_S = 30;
@@ -41,21 +57,41 @@ export function parseTransferTimeout(env: Record<string, string | undefined>): n
 }
 
 /**
- * Try the target; if nobody takes the call the transfer fails and the next
- * action runs, which puts the agent back on the call. The hangup only runs if
- * that attach fails too, so the caller is never left on a silent line.
+ * Supervised: try the target; if nobody takes the call the transfer fails and
+ * the next action runs, which puts the agent back on the call. Blind: the
+ * caller is handed off for good, so the next action runs only if the transfer
+ * is refused (an invalid target, say). The hangup only runs if that attach
+ * fails too, so the caller is never left on a silent line.
  */
-export function transferActions(mediaWsUrl: string, target: string, timeoutS: number) {
+export function transferActions(
+  mediaWsUrl: string,
+  target: string,
+  timeoutS: number,
+  mode: TransferMode = 'supervised',
+  streamAuthToken?: string
+) {
   return [
-    { type: 'transfer' as const, target, mode: 'supervised' as const, timeout: timeoutS },
-    { type: 'attach' as const, url: mediaWsUrl },
+    mode === 'blind'
+      ? { type: 'transfer' as const, target, mode: 'blind' as const }
+      : { type: 'transfer' as const, target, mode: 'supervised' as const, timeout: timeoutS },
+    attachAction(mediaWsUrl, streamAuthToken),
     { type: 'hangup' as const },
   ];
+}
+
+/** An `attach` to /media, with the token DialStack sends back on the upgrade. */
+export function attachAction(url: string, streamAuthToken?: string) {
+  return {
+    type: 'attach' as const,
+    url,
+    ...(streamAuthToken && { stream_auth_token: streamAuthToken }),
+  };
 }
 
 export function makeTransfer(cfg: WebhookConfig) {
   const ds = new DialStack(cfg.apiKey, { apiUrl: cfg.apiBase });
   const timeoutS = parseTransferTimeout(process.env);
+  const mode = cfg.transferMode ?? 'supervised';
   return (callId: string, caller: CallerDetails, target: string) => {
     // The returning media socket is only accepted for a remembered call.
     rememberCall(callId, caller, {
@@ -64,7 +100,7 @@ export function makeTransfer(cfg: WebhookConfig) {
     });
     return ds.calls.update(
       callId,
-      { actions: transferActions(cfg.mediaWsUrl, target, timeoutS) },
+      { actions: transferActions(cfg.mediaWsUrl, target, timeoutS, mode, cfg.mediaAuthToken) },
       // No retries: a resent update would restart a transfer already ringing.
       { dialstackAccount: caller.accountId, maxNetworkRetries: 0 }
     );
@@ -134,7 +170,7 @@ export function makeWebhookHandler(cfg: WebhookConfig) {
     try {
       await ds.calls.update(
         event.call_id,
-        { actions: [{ type: 'attach' as const, url: cfg.mediaWsUrl }] },
+        { actions: [attachAction(cfg.mediaWsUrl, cfg.mediaAuthToken)] },
         { dialstackAccount: event.account_id }
       );
     } catch (err) {

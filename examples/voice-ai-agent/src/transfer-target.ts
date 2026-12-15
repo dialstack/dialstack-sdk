@@ -36,7 +36,7 @@ export function parseToolArgs(raw: unknown): ToolArgs | undefined {
 }
 
 /** `TRANSFER_EXTENSIONS` (`1001:Sales,1002:Support`) as extension → name. */
-function allowList(raw: string | undefined): Map<string, string> {
+export function allowList(raw: string | undefined): Map<string, string> {
   const out = new Map<string, string>();
   for (const entry of (raw ?? '').split(',')) {
     const [ext, name = ''] = entry.split(':').map((s) => s.trim());

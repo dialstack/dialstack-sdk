@@ -58,20 +58,22 @@ export interface OpenAIOptions {
   transcribe?: boolean;
 }
 
+import { TRANSFER_EXTENSION_DESCRIPTION, TRANSFER_TOOL_DESCRIPTION } from '../transfer-guidance.js';
+
 const TRANSFER_TOOL = 'transfer_to_human';
 const TRANSCRIPTION_MODEL = 'gpt-4o-mini-transcribe';
 
 /** The `extension` parameter, shared by any tool that names a transfer target. */
 export const TRANSFER_EXTENSION_PARAM = {
   type: 'string',
-  description: 'The extension the caller asked for, digits only. Omit if they named none.',
+  description: TRANSFER_EXTENSION_DESCRIPTION,
 };
 
 /** The tool behind `transfer`; declare it to let the model hand the caller to a person. */
 export const TRANSFER_TOOL_DEFINITION: OpenAITool = {
   type: 'function',
   name: TRANSFER_TOOL,
-  description: 'Transfer the caller to a person when they ask for one.',
+  description: TRANSFER_TOOL_DESCRIPTION,
   parameters: {
     type: 'object',
     properties: {

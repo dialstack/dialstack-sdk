@@ -13,10 +13,15 @@ import { logger } from './logger.js';
 import { startServer } from './server.js';
 import { ElevenLabsProvider } from './providers/elevenlabs.js';
 import { GeminiProvider } from './providers/gemini.js';
-import { OpenAIProvider, TRANSFER_TOOL_DEFINITION } from './providers/openai.js';
+import { OpenAIProvider } from './providers/openai.js';
 import { TelnyxProvider } from './providers/telnyx.js';
 import { VapiProvider } from './providers/vapi.js';
 import type { VoiceProvider } from './providers/provider.js';
+import { parseStreamAuthToken } from './media-auth.js';
+import { parseTransferMode } from './webhook.js';
+import { allowList } from './transfer-target.js';
+import { OPENAI_BRIEF_ROLE, openAICallerRole } from './warm/openai-roles.js';
+import { parseWarmTimeout, type ProviderRole } from './warm/relay.js';
 
 function main(): void {
   const { values } = parseArgs({
@@ -53,6 +58,12 @@ function main(): void {
         }
       : undefined;
 
+  const warmSecret = process.env.WEBHOOK_ENDPOINT_SECRET || undefined;
+  const { makeProvider, canBrief } =
+    provider === 'retell'
+      ? { makeProvider: undefined, canBrief: false }
+      : providerFactory(provider, !!warmSecret);
+
   startServer({
     port,
     webhook: {
@@ -60,9 +71,17 @@ function main(): void {
       apiKey: required('DIALSTACK_API_KEY'),
       webhookSecret: required('VOICE_APP_WEBHOOK_SECRET'),
       mediaWsUrl,
+      mediaAuthToken: attempt(() => parseStreamAuthToken(process.env), 'STREAM_AUTH_TOKEN'),
       retell,
+      transferMode: attempt(() => parseTransferMode(process.env), 'TRANSFER_MODE'),
     },
-    makeProvider: provider === 'retell' ? undefined : providerFactory(provider),
+    makeProvider,
+    warm: {
+      webhookEndpointSecret: warmSecret,
+      canBrief,
+      timeoutMs: attempt(() => parseWarmTimeout(process.env), 'WARM_TIMEOUT'),
+      traceAudio: process.env.AUDIO_TRACE === 'true',
+    },
   });
 
   logger.info({ provider, publicUrl, mediaWsUrl }, 'voice-ai-agent ready');
@@ -75,41 +94,91 @@ function isProvider(name: unknown): name is ProviderName {
   return PROVIDERS.includes(name as ProviderName);
 }
 
-function providerFactory(name: Exclude<ProviderName, 'retell'>): () => VoiceProvider {
+interface ProviderFactory {
+  makeProvider: (role: ProviderRole) => VoiceProvider;
+  /** The provider takes text turns and has an agent for the briefing. */
+  canBrief: boolean;
+}
+
+function providerFactory(name: Exclude<ProviderName, 'retell'>, warm: boolean): ProviderFactory {
   if (name === 'elevenlabs') {
     const apiKey = required('ELEVENLABS_API_KEY');
     const agentId = required('ELEVENLABS_AGENT_ID');
-    return () => new ElevenLabsProvider({ apiKey, agentId });
+    // The person's call is briefed by an agent of its own, with its own prompt and tools.
+    const briefAgentId = process.env.ELEVENLABS_BRIEF_AGENT_ID || undefined;
+    return {
+      canBrief: briefAgentId !== undefined,
+      makeProvider: (role) =>
+        new ElevenLabsProvider({
+          apiKey,
+          agentId: role === 'brief' && briefAgentId ? briefAgentId : agentId,
+        }),
+    };
   }
   if (name === 'openai') {
-    const opts = {
-      apiKey: required('OPENAI_API_KEY'),
-      model: process.env.OPENAI_MODEL || 'gpt-realtime-2.1',
-      voice: process.env.OPENAI_VOICE || 'marin',
-      instructions:
-        process.env.OPENAI_INSTRUCTIONS ||
-        'You are a friendly phone receptionist. Greet the caller and ask how you can help. Keep answers short.',
-      // Offer the model a transfer only when there is somewhere to send the caller.
-      tools:
-        process.env.TRANSFER_TARGET || process.env.TRANSFER_EXTENSIONS
-          ? [TRANSFER_TOOL_DEFINITION]
-          : [],
+    const apiKey = required('OPENAI_API_KEY');
+    const model = process.env.OPENAI_MODEL || 'gpt-realtime-2.1';
+    const voice = process.env.OPENAI_VOICE || 'marin';
+    const instructions =
+      process.env.OPENAI_INSTRUCTIONS ||
+      'You are a friendly phone receptionist. Greet the caller and ask how you can help. Keep answers short.';
+    // Offer the model a transfer only when there is somewhere to send the caller.
+    const hasTarget = !!(process.env.TRANSFER_TARGET || process.env.TRANSFER_EXTENSIONS);
+    // A warm transfer dials an allow-listed extension, never TRANSFER_TARGET.
+    const hasExtension = !!process.env.TRANSFER_EXTENSIONS;
+    const warmTool = warm && hasExtension;
+    // OpenAI keeps no agent on its side: both roles' instructions and tools are set here.
+    return {
+      canBrief: true,
+      makeProvider: (role) =>
+        new OpenAIProvider({
+          apiKey,
+          model,
+          voice,
+          // The brief and the hand-back are built from the transcripts.
+          transcribe: warmTool,
+          ...(role === 'brief' && warm
+            ? OPENAI_BRIEF_ROLE
+            : openAICallerRole({
+              instructions,
+              transfer: hasTarget,
+              warm: warmTool,
+              extensions: allowList(process.env.TRANSFER_EXTENSIONS),
+            })),
+        }),
     };
-    return () => new OpenAIProvider(opts);
   }
   if (name === 'telnyx') {
     const apiKey = required('TELNYX_API_KEY');
     const assistantId = required('TELNYX_ASSISTANT_ID');
-    return () => new TelnyxProvider({ apiKey, assistantId });
+    const briefAssistantId = process.env.TELNYX_BRIEF_ASSISTANT_ID || undefined;
+    return {
+      canBrief: briefAssistantId !== undefined,
+      makeProvider: (role) =>
+        new TelnyxProvider({
+          apiKey,
+          assistantId: role === 'brief' && briefAssistantId ? briefAssistantId : assistantId,
+        }),
+    };
   }
   if (name === 'vapi') {
     const apiKey = required('VAPI_API_KEY');
     const assistantId = required('VAPI_ASSISTANT_ID');
-    return () => new VapiProvider({ apiKey, assistantId });
+    return { canBrief: false, makeProvider: () => new VapiProvider({ apiKey, assistantId }) };
   }
   // Gemini provider reads its own env vars at connect() time so we can
   // surface helpful error messages there rather than at startup.
-  return () => new GeminiProvider();
+  return { canBrief: false, makeProvider: () => new GeminiProvider() };
+}
+
+/** Runs a parser that throws on a bad value, and exits naming the variable. */
+function attempt<T>(parse: () => T, env: string): T {
+  try {
+    return parse();
+  } catch (err) {
+    logger.error({ env }, (err as Error).message);
+    process.exit(1);
+  }
 }
 
 /** A version number; unset leaves the choice to Retell. */
@@ -136,6 +205,8 @@ function printUsage(): void {
     `Usage: voice-ai-agent --provider <elevenlabs|gemini|openai|telnyx|vapi|retell> [--port 8080]\n\n` +
       `Required env vars (see .env.example):\n` +
       `  PUBLIC_URL, DIALSTACK_API_KEY, VOICE_APP_WEBHOOK_SECRET\n` +
+      `Optional, for warm transfer: WEBHOOK_ENDPOINT_SECRET, and a briefing agent\n` +
+      `  (ELEVENLABS_BRIEF_AGENT_ID or TELNYX_BRIEF_ASSISTANT_ID; OpenAI needs none)\n` +
       `  ElevenLabs: ELEVENLABS_API_KEY, ELEVENLABS_AGENT_ID\n` +
       `  Gemini:     GEMINI_API_KEY   (or GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_PROJECT)\n` +
       `  OpenAI:     OPENAI_API_KEY   (optional: OPENAI_MODEL, OPENAI_VOICE, OPENAI_INSTRUCTIONS)\n` +
