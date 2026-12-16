@@ -73,6 +73,44 @@ describe('Calls', () => {
     ).resolves.toEqual({});
   });
 
+  describe('call verbs', () => {
+    it.each([
+      [
+        'hold',
+        () => dialstack.calls.hold('call_1', { party: 'callee' }, acct),
+        { party: 'callee' },
+      ],
+      [
+        'unhold',
+        () => dialstack.calls.unhold('call_1', { party: 'caller' }, acct),
+        { party: 'caller' },
+      ],
+      ['hangup', () => dialstack.calls.hangup('call_1', undefined, acct), {}],
+      [
+        'transfer',
+        () => dialstack.calls.transfer('call_1', { to: '1001', party: 'caller' }, acct),
+        { to: '1001', party: 'caller' },
+      ],
+      [
+        'bridge',
+        () =>
+          dialstack.calls.bridge(
+            'call_1',
+            { party: 'caller', other: { call: 'call_2', party: 'callee' } },
+            acct
+          ),
+        { party: 'caller', other: { call: 'call_2', party: 'callee' } },
+      ],
+    ])('%s posts to its route and returns the command id', async (verb, send, body) => {
+      mockJSON({ command_id: 'cmd_1' }, 202);
+
+      await expect(send()).resolves.toEqual({ command_id: 'cmd_1' });
+      expect(requestedUrl()).toContain(`/v1/calls/call_1/${verb}`);
+      expect(requestInit().method).toBe('POST');
+      expect(JSON.parse(requestInit().body as string)).toEqual(body);
+    });
+  });
+
   describe('calls.list', () => {
     it('forwards every documented filter and expands did', async () => {
       mockEmptyList('/v1/calls');

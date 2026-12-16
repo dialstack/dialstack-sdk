@@ -1,0 +1,623 @@
+/*
+ * The call board. Its colours come from the page's palette (globals.css), so
+ * restyling the page restyles the board.
+ */
+.board {
+  --dsd-bg: var(--surface);
+  --dsd-surface: var(--surface-muted);
+  --dsd-border: var(--border);
+  --dsd-text: var(--foreground);
+  --dsd-text-secondary: var(--muted-foreground);
+  --dsd-accent: var(--primary);
+  --dsd-on-accent: var(--primary-foreground);
+  --dsd-success: var(--success);
+  --dsd-warning: #b26a00;
+  --dsd-danger: var(--destructive);
+  position: relative;
+  display: block;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.board * {
+  box-sizing: border-box;
+}
+
+.board .board-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.board .board-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.board .board-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.board .board-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsd-text-secondary);
+  background: var(--dsd-surface);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+.board .board-muted {
+  color: var(--dsd-text-secondary);
+}
+.board .board-small {
+  font-size: 12px;
+}
+.board .board-num {
+  font-variant-numeric: tabular-nums;
+}
+.board .board-skeleton {
+  height: 14px;
+  border-radius: 6px;
+  background: var(--dsd-surface);
+  margin: 8px 0;
+}
+.board .board-message {
+  margin: 0;
+  color: var(--dsd-text-secondary);
+  font-size: 12px;
+}
+.board ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* Host pages space list items apart (li + li); the lists here use gap. */
+.board ul > li {
+  margin: 0;
+}
+.board .board-lane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.board .board-lane h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--dsd-text-secondary);
+}
+.board .board-list {
+  background: var(--dsd-bg);
+  border: 1px solid var(--dsd-border);
+  border-radius: 8px;
+}
+.board .board-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+.board .board-row + .board-row {
+  border-top: 1px solid var(--dsd-border);
+}
+.board .board-row-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.board .board-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  align-items: start;
+}
+.board .board-tile {
+  background: var(--dsd-bg);
+  border: 1px solid var(--dsd-border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.board .board-tile-live {
+  border-color: var(--dsd-success);
+}
+/*
+ * A voice app's tile, drawn as the dial plan draws a voice app node: a
+ * gradient edge over a faint wash of the same colours.
+ */
+.board .board-tile-voice-app,
+.board .board-tile-voice-app.board-tile-live {
+  border: 2px solid transparent;
+  padding: 11px;
+  background:
+    linear-gradient(
+        135deg,
+        color-mix(in srgb, #818cf8 16%, var(--dsd-bg)) 0%,
+        color-mix(in srgb, #a78bfa 12%, var(--dsd-bg)) 40%,
+        color-mix(in srgb, #38bdf8 14%, var(--dsd-bg)) 100%
+      )
+      padding-box,
+    linear-gradient(135deg, #38bdf8 0%, #818cf8 35%, #a855f7 60%, #ec4899 100%) border-box;
+}
+.board .board-tile-voice-app > .board-person .board-avatar,
+.board .board-side .board-avatar:has(svg) {
+  background: linear-gradient(135deg, #38bdf8 0%, #818cf8 35%, #a855f7 60%, #ec4899 100%);
+  color: #fff;
+}
+.board .board-avatar > svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.board .board-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.board .board-avatar {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsd-accent);
+  background: color-mix(in srgb, var(--dsd-accent) 14%, transparent);
+}
+.board .board-avatar-outside {
+  color: var(--dsd-text);
+  background: var(--dsd-surface);
+}
+.board .board-avatar i {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--dsd-bg);
+  background: var(--dsd-danger);
+}
+.board .board-who {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.board .board-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board .board-details {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board .board-consulting {
+  color: var(--dsd-accent);
+  font-weight: 500;
+}
+.board .board-failed {
+  color: var(--dsd-danger);
+}
+.board .board-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+}
+.board .board-card {
+  background: var(--dsd-surface);
+  border-radius: 6px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.board .board-card[data-call] {
+  cursor: pointer;
+}
+.board .board-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.board .board-chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  --chip: var(--dsd-text-secondary);
+  color: var(--chip);
+  background: color-mix(in srgb, var(--chip) 14%, transparent);
+}
+.board .board-chip::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.board .board-chip-ringing {
+  --chip: var(--dsd-accent);
+}
+.board .board-chip-connected {
+  --chip: var(--dsd-success);
+}
+.board .board-chip-held {
+  --chip: var(--dsd-warning);
+}
+.board .board-chip-busy {
+  --chip: var(--dsd-text-secondary);
+}
+.board .board-chip-busy::before {
+  animation: board-pulse 0.7s ease-in-out infinite;
+}
+.board .board-chip-ringing::before {
+  animation: board-pulse 1s ease-in-out infinite;
+}
+@keyframes board-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board .board-chip::before {
+    animation: none;
+  }
+}
+
+/* The chip has its own row, so a long progress label ("Putting on hold…")
+       never moves the controls below it. */
+.board .board-card-bottom {
+  display: flex;
+  justify-content: flex-end;
+}
+.board .board-chip {
+  max-width: 100%;
+}
+/* The call UI's controls, at the size of a list row. */
+.board .board-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.board .board-failure {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dsd-danger);
+  background: color-mix(in srgb, var(--dsd-danger) 10%, transparent);
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+.board .board-failure button {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+}
+/*
+     * The call panel: docked against the board's right edge for its full
+     * height, like the dial plan editor's step panel. On a narrow board it
+     * goes above the tiles.
+     */
+.board {
+  container-type: inline-size;
+}
+.board .board-layout {
+  display: flex;
+  align-items: stretch;
+}
+.board .board-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.board .board-side {
+  flex: 0 0 320px;
+  margin-left: 20px;
+  padding: 0 0 0 20px;
+  border-left: 1px solid var(--dsd-border);
+}
+.board .board-side > * {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  /* A scroller clips what is drawn outside it: room for focus rings. */
+  padding: 3px;
+  margin: -3px;
+}
+.board .board-side .board-panel-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--dsd-border);
+}
+@container (max-width: 700px) {
+  .board .board-layout {
+    flex-direction: column-reverse;
+  }
+  .board .board-side {
+    flex-basis: auto;
+    margin: 0 0 16px;
+    padding: 0 0 16px;
+    border-left: none;
+    border-bottom: 1px solid var(--dsd-border);
+  }
+  .board .board-side > * {
+    position: static;
+    max-height: none;
+  }
+}
+.board .board-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.board .board-panel-head .board-who {
+  flex: 1;
+}
+.board .board-call {
+  background: var(--dsd-surface);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.board .board-big {
+  font-size: 17px;
+}
+.board .board-selected {
+  outline: 2px solid var(--dsd-accent);
+  outline-offset: -2px;
+}
+.board .board-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  background: var(--dsd-surface);
+  color: var(--dsd-text);
+}
+.board .board-close svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.board .board-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.board .board-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+/* The softphone centres its picker in a narrow screen; the panel is already that narrow. */
+.board .board-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.board .board-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  min-width: 0;
+  border-radius: 6px;
+}
+.board .board-choice:hover {
+  background: var(--dsd-surface);
+}
+.board .board-choice .board-who {
+  flex: 1;
+}
+.board .board-choice .board-btn {
+  padding: 3px 9px;
+  font-size: 13px;
+}
+.board .board-choice .board-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 11px;
+}
+.board .board-search {
+  width: 100%;
+  border: 1px solid var(--dsd-border);
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: var(--dsd-bg);
+  color: var(--dsd-text);
+  font: inherit;
+}
+.board .board-search:focus {
+  outline: none;
+  border-color: var(--dsd-accent);
+  box-shadow: inset 0 0 0 1px var(--dsd-accent);
+}
+.board .board-btn {
+  flex: none;
+  border: 1px solid var(--dsd-border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: var(--dsd-bg);
+  color: var(--dsd-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.board .board-btn:hover:not(:disabled) {
+  background: var(--dsd-surface);
+}
+.board .board-btn-primary {
+  background: var(--dsd-accent);
+  border-color: var(--dsd-accent);
+  color: var(--dsd-on-accent);
+}
+.board .board-btn-primary:hover:not(:disabled) {
+  background: var(--dsd-accent);
+  filter: brightness(1.08);
+}
+.board .board-tile > .board-person .board-who {
+  flex: 1;
+}
+.board .board-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A round control: the glyph alone on cards and rows, named in the panel. */
+.board-control {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--dsd-text);
+  font: inherit;
+}
+.board-control:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.board-control-glyph {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--dsd-bg);
+  border: 1px solid var(--dsd-border);
+}
+.board-control-glyph svg {
+  width: 50%;
+  height: 50%;
+  fill: currentColor;
+}
+.board-control-on .board-control-glyph {
+  background: var(--dsd-accent);
+  border-color: var(--dsd-accent);
+  color: var(--dsd-on-accent);
+}
+.board-control-danger .board-control-glyph {
+  background: var(--dsd-danger);
+  border-color: var(--dsd-danger);
+  color: #fff;
+}
+.board-control:focus-visible .board-control-glyph {
+  outline: 2px solid var(--dsd-accent);
+  outline-offset: 2px;
+}
+.board-control-label {
+  font-size: 11px;
+  color: var(--dsd-text-secondary);
+}
+.board-acts .board-control-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.board-actions .board-control-glyph {
+  width: 40px;
+  height: 40px;
+}
+.board-actions .board-control-glyph svg {
+  width: 45%;
+  height: 45%;
+}
+
+/* The transfer picker, in the call panel. */
+.board-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.board-transfer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.board-choice {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.board-choice-picked {
+  background: var(--dsd-surface);
+  cursor: default;
+}
+.board-transfer-send {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.board-transfer-send .board-btn {
+  padding: 8px 14px;
+}

@@ -1671,6 +1671,12 @@ export interface CallCreateParams {
    */
   find_me_follow_me_key?: string;
   /**
+   * A call in progress of the account the new one is placed beside, such as
+   * the call a warm transfer's consult is for. The new call's presence frames
+   * name it in `related_call`.
+   */
+  related_call?: string;
+  /**
    * Your own string key-value pairs, echoed on the outcome event for this
    * request (`call.command_succeeded` or `call.command_failed`). Up to 50
    * keys; keys up to 40 bytes and values up to 500 bytes, in UTF-8.
@@ -1687,6 +1693,50 @@ export interface CallCreateParams {
 export interface CallCreateResponse {
   /** Absent only when the API answering predates it. */
   command_id?: string;
+}
+
+/** One side of a call: `caller` started it, `callee` is whoever is opposite now. */
+export type CallPartySide = 'caller' | 'callee';
+
+/**
+ * A call command the API accepted. Its outcome arrives later as the
+ * `call.command_succeeded` or `call.command_failed` event, whose `command` is
+ * this id.
+ */
+export interface CallCommandAccepted {
+  command_id: string;
+}
+
+export interface CallHoldParams {
+  party: CallPartySide;
+  metadata?: Record<string, string>;
+}
+
+export interface CallHangupParams {
+  metadata?: Record<string, string>;
+}
+
+export interface CallTransferParams {
+  /**
+   * An extension, an E.164 phone number, a park slot (`*68<slot>`, or bare
+   * `*68` for the first free one) or a `sip:` URI on a public host.
+   */
+  to: string;
+  /** The party sent to `to`; the other is released. */
+  party: CallPartySide;
+  /** The caller ID shown when the transfer leaves over the carrier (an E.164 `to`). */
+  caller_id?: CallerIdChoice;
+  /** The account's phone number to show. Required when `caller_id` is `did`. */
+  caller_id_did?: string;
+  metadata?: Record<string, string>;
+}
+
+export interface CallBridgeParams {
+  /** The party on this call who is joined; the other party on it is hung up. */
+  party: CallPartySide;
+  /** The other call, and its party that `party` is joined to; the other one there is hung up. */
+  other: { call: string; party: CallPartySide };
+  metadata?: Record<string, string>;
 }
 
 /** Call recording metadata with a signed download URL. */
@@ -5560,6 +5610,58 @@ export class DialStack {
         undefined,
         options
       );
+    },
+
+    /**
+     * Put one party of a call in progress on hold. The party's `hold` on the
+     * call's presence shows it once it takes effect, with source `api`; only
+     * {@link unhold} ends it.
+     */
+    hold: (
+      callId: string,
+      params: CallHoldParams,
+      options: RequestOptions & { dialstackAccount: string }
+    ): Promise<CallCommandAccepted> => {
+      return this._request('POST', `/v1/calls/${callId}/hold`, params, options);
+    },
+
+    /** End a hold placed through the API on one party of a call in progress. */
+    unhold: (
+      callId: string,
+      params: CallHoldParams,
+      options: RequestOptions & { dialstackAccount: string }
+    ): Promise<CallCommandAccepted> => {
+      return this._request('POST', `/v1/calls/${callId}/unhold`, params, options);
+    },
+
+    /** Hang up a call in progress. */
+    hangup: (
+      callId: string,
+      params: CallHangupParams | undefined,
+      options: RequestOptions & { dialstackAccount: string }
+    ): Promise<CallCommandAccepted> => {
+      return this._request('POST', `/v1/calls/${callId}/hangup`, params ?? {}, options);
+    },
+
+    /** Send one party of a call in progress to `to`, releasing the other. */
+    transfer: (
+      callId: string,
+      params: CallTransferParams,
+      options: RequestOptions & { dialstackAccount: string }
+    ): Promise<CallCommandAccepted> => {
+      return this._request('POST', `/v1/calls/${callId}/transfer`, params, options);
+    },
+
+    /**
+     * Join `party` on this call to `other.party` on another call in progress,
+     * and hang up the two parties left behind: the last step of a warm transfer.
+     */
+    bridge: (
+      callId: string,
+      params: CallBridgeParams,
+      options: RequestOptions & { dialstackAccount: string }
+    ): Promise<CallCommandAccepted> => {
+      return this._request('POST', `/v1/calls/${callId}/bridge`, params, options);
     },
 
     /**
