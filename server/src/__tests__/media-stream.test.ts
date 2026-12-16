@@ -168,6 +168,24 @@ describe('MediaStream', () => {
     expect(onStatus).toHaveBeenCalledWith(failed);
   });
 
+  // NEXT MAJOR: 'metering_unavailable' is removed from the type; delete this test.
+  it('still accepts the deprecated metering_unavailable reason', () => {
+    const ws = new FakeWebSocket();
+    const stream = new MediaStream(ws as unknown as WebSocketLike);
+    const onStatus = jest.fn();
+    stream.on('transcription', onStatus);
+
+    const failed: MediaStreamTranscriptionEvent = {
+      event: 'transcription',
+      channel: 'caller',
+      status: 'failed',
+      reason: 'metering_unavailable',
+    };
+    ws.emit('message', JSON.stringify(failed));
+
+    expect(onStatus).toHaveBeenCalledWith(failed);
+  });
+
   it('reads listener_id from begin', () => {
     const ws = new FakeWebSocket();
     const stream = new MediaStream(ws as unknown as WebSocketLike);

@@ -157,9 +157,16 @@ export interface MediaStreamTranscriptEvent {
  */
 export type MediaStreamTranscriptionStatus = 'active' | 'inactive' | 'failed' | 'stopped';
 
-/** Why text failed: present only when the status is `failed`. */
+/**
+ * Why text failed: present only when the status is `failed`. Handle every reason
+ * the same way: keep the listener open and wait for `active`.
+ *
+ * `metering_unavailable` is deprecated and goes in the next major:
+ * `internal_error` replaces it.
+ */
+// NEXT MAJOR: delete 'metering_unavailable', which is no longer sent.
 export type MediaStreamTranscriptionFailureReason =
-  'vendor_error' | 'rate_limited' | 'metering_unavailable';
+  'vendor_error' | 'rate_limited' | 'internal_error' | 'metering_unavailable';
 
 /**
  * Whether live text is flowing for a channel. The listener stays open through
