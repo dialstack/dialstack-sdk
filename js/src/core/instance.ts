@@ -2,6 +2,7 @@
  * DialStack SDK instance management
  */
 
+import { apiPath } from './api-path';
 import type {
   DialStackInitParams,
   DialStackInstanceImpl,
@@ -708,7 +709,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       };
     },
     retrieve: async (callId: string): Promise<CallLog> => {
-      const response = await this.fetchApi(`/v1/calls/${callId}`);
+      const response = await this.fetchApi(apiPath`/v1/calls/${callId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new ApiError(
@@ -753,7 +754,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     },
     transcripts: {
       retrieve: async (callId: string): Promise<Transcript> => {
-        const response = await this.fetchApi(`/v1/calls/${callId}/transcript`);
+        const response = await this.fetchApi(apiPath`/v1/calls/${callId}/transcript`);
         if (!response.ok) {
           const errorText = await response.text();
           throw new ApiError(
@@ -790,7 +791,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       const query = new URLSearchParams();
       for (const field of params?.expand ?? []) query.append('expand[]', field);
       const qs = query.toString();
-      const path = `/v1/remote-numbers/${encodeURIComponent(phoneNumber)}`;
+      const path = apiPath`/v1/remote-numbers/${phoneNumber}`;
       const response = await this.fetchApi(qs ? `${path}?${qs}` : path);
       if (!response.ok) {
         const { message, code, details } = await extractApiError(
@@ -840,7 +841,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     retrieveTranscript: async (voicemailId: string): Promise<VoicemailTranscript> => {
-      const response = await this.fetchApi(`/v1/voicemails/${voicemailId}/transcript`);
+      const response = await this.fetchApi(apiPath`/v1/voicemails/${voicemailId}/transcript`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to get voicemail transcript: ${response.status} ${errorText}`);
@@ -848,7 +849,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     markAsRead: async (voicemailId: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/voicemails/${voicemailId}`, {
+      const response = await this.fetchApi(apiPath`/v1/voicemails/${voicemailId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_read: true }),
@@ -859,7 +860,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       }
     },
     markAsUnread: async (voicemailId: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/voicemails/${voicemailId}`, {
+      const response = await this.fetchApi(apiPath`/v1/voicemails/${voicemailId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_read: false }),
@@ -870,7 +871,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       }
     },
     delete: async (voicemailId: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/voicemails/${voicemailId}`, {
+      const response = await this.fetchApi(apiPath`/v1/voicemails/${voicemailId}`, {
         method: 'DELETE',
       });
       if (!response.ok) {
@@ -901,7 +902,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
 
   phoneNumbers = {
     retrieve: async (phoneNumberId: string): Promise<DIDItem> => {
-      const response = await this.fetchApi(`/v1/phone-numbers/${phoneNumberId}`);
+      const response = await this.fetchApi(apiPath`/v1/phone-numbers/${phoneNumberId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new ApiError(
@@ -930,7 +931,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     update: async (phoneNumberId: string, data: UpdatePhoneNumberRequest): Promise<DIDItem> => {
-      const response = await this.fetchApi(`/v1/phone-numbers/${phoneNumberId}`, {
+      const response = await this.fetchApi(apiPath`/v1/phone-numbers/${phoneNumberId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
@@ -946,7 +947,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     updateRoute: async (phoneNumberId: string, routingTarget: string | null): Promise<DIDItem> => {
-      const response = await this.fetchApi(`/v1/phone-numbers/${phoneNumberId}/route`, {
+      const response = await this.fetchApi(apiPath`/v1/phone-numbers/${phoneNumberId}/route`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ routing_target: routingTarget }),
@@ -962,7 +963,9 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     },
 
     retrieveSmsPortOut: async (phoneNumberId: string): Promise<SmsPortOutWindow> => {
-      const response = await this.fetchApi(`/v1/phone-numbers/${phoneNumberId}/sms-port-out`);
+      const response = await this.fetchApi(
+        apiPath`/v1/phone-numbers/${phoneNumberId}/sms-port-out`
+      );
       if (!response.ok) {
         const errorText = await response.text();
         throw new ApiError(
@@ -977,11 +980,14 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       phoneNumberId: string,
       data: UpdateSmsPortOutRequest
     ): Promise<SmsPortOutWindow> => {
-      const response = await this.fetchApi(`/v1/phone-numbers/${phoneNumberId}/sms-port-out`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
+      const response = await this.fetchApi(
+        apiPath`/v1/phone-numbers/${phoneNumberId}/sms-port-out`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        }
+      );
       if (!response.ok) {
         const errorText = await response.text();
         throw new ApiError(
@@ -1040,7 +1046,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     retrieve: async (orderId: string): Promise<NumberOrder> => {
-      const response = await this.fetchApi(`/v1/phone-number-orders/${orderId}`);
+      const response = await this.fetchApi(apiPath`/v1/phone-number-orders/${orderId}`);
       if (!response.ok) {
         const { message, code, details } = await extractApiError(
           response,
@@ -1079,7 +1085,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       this.hardwareOrderRequest('/v1/hardware-orders', undefined, 'Failed to list hardware orders'),
     retrieve: async (orderId: string): Promise<HardwareOrder> =>
       this.hardwareOrderRequest(
-        `/v1/hardware-orders/${encodeURIComponent(orderId)}`,
+        apiPath`/v1/hardware-orders/${orderId}`,
         undefined,
         'Failed to get hardware order'
       ),
@@ -1088,7 +1094,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       params?: HardwareOrderApprovalParams
     ): Promise<HardwareOrder> =>
       this.hardwareOrderRequest(
-        `/v1/hardware-orders/${encodeURIComponent(orderId)}/submit-for-approval`,
+        apiPath`/v1/hardware-orders/${orderId}/submit-for-approval`,
         approvalInit(params),
         'Failed to submit hardware order'
       ),
@@ -1097,13 +1103,13 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       params?: HardwareOrderApprovalParams
     ): Promise<HardwareOrder> =>
       this.hardwareOrderRequest(
-        `/v1/hardware-orders/${encodeURIComponent(orderId)}/approve`,
+        apiPath`/v1/hardware-orders/${orderId}/approve`,
         approvalInit(params),
         'Failed to approve hardware order'
       ),
     decline: async (orderId: string, reason: string): Promise<HardwareOrder> =>
       this.hardwareOrderRequest(
-        `/v1/hardware-orders/${encodeURIComponent(orderId)}/decline`,
+        apiPath`/v1/hardware-orders/${orderId}/decline`,
         { method: 'POST', body: JSON.stringify({ reason }) },
         'Failed to decline hardware order'
       ),
@@ -1115,12 +1121,12 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       ),
     update: async (orderId: string, request: UpdateHardwareOrderRequest): Promise<HardwareOrder> =>
       this.hardwareOrderRequest(
-        `/v1/hardware-orders/${encodeURIComponent(orderId)}`,
+        apiPath`/v1/hardware-orders/${orderId}`,
         { method: 'POST', body: JSON.stringify(request) },
         'Failed to update hardware order'
       ),
     del: async (orderId: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/hardware-orders/${encodeURIComponent(orderId)}`, {
+      const response = await this.fetchApi(apiPath`/v1/hardware-orders/${orderId}`, {
         method: 'DELETE',
       });
       if (!response.ok) {
@@ -1135,13 +1141,13 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     shippingQuotes: {
       create: async (orderId: string): Promise<HardwareShippingQuote> =>
         this.hardwareOrderRequest(
-          `/v1/hardware-orders/${encodeURIComponent(orderId)}/shipping-quotes`,
+          apiPath`/v1/hardware-orders/${orderId}/shipping-quotes`,
           { method: 'POST' },
           'Failed to quote shipping'
         ),
       retrieve: async (orderId: string, quoteId: string): Promise<HardwareShippingQuote> =>
         this.hardwareOrderRequest(
-          `/v1/hardware-orders/${encodeURIComponent(orderId)}/shipping-quotes/${encodeURIComponent(quoteId)}`,
+          apiPath`/v1/hardware-orders/${orderId}/shipping-quotes/${quoteId}`,
           undefined,
           'Failed to get shipping quote'
         ),
@@ -1187,7 +1193,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     retrieve: async (orderId: string): Promise<PortOrder> => {
-      const response = await this.fetchApi(`/v1/port-orders/${orderId}`);
+      const response = await this.fetchApi(apiPath`/v1/port-orders/${orderId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to get port order: ${response.status} ${errorText}`);
@@ -1213,7 +1219,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     approve: async (orderId: string, request: ApprovePortOrderRequest): Promise<PortOrder> => {
-      const response = await this.fetchApi(`/v1/port-orders/${orderId}/approve`, {
+      const response = await this.fetchApi(apiPath`/v1/port-orders/${orderId}/approve`, {
         method: 'POST',
         body: JSON.stringify(request),
       });
@@ -1224,7 +1230,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     submit: async (orderId: string): Promise<PortOrder> => {
-      const response = await this.fetchApi(`/v1/port-orders/${orderId}/submit`, {
+      const response = await this.fetchApi(apiPath`/v1/port-orders/${orderId}/submit`, {
         method: 'POST',
       });
       if (!response.ok) {
@@ -1240,7 +1246,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     cancel: async (orderId: string): Promise<PortOrder> => {
-      const response = await this.fetchApi(`/v1/port-orders/${orderId}/cancel`, {
+      const response = await this.fetchApi(apiPath`/v1/port-orders/${orderId}/cancel`, {
         method: 'POST',
       });
       if (!response.ok) {
@@ -1271,7 +1277,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     uploadCSR: async (orderId: string, file: File): Promise<void> => {
       const formData = new FormData();
       formData.append('file', file);
-      const response = await this.fetchApi(`/v1/port-orders/${orderId}/csr`, {
+      const response = await this.fetchApi(apiPath`/v1/port-orders/${orderId}/csr`, {
         method: 'POST',
         body: formData,
       });
@@ -1283,7 +1289,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     uploadBillCopy: async (orderId: string, file: File): Promise<void> => {
       const formData = new FormData();
       formData.append('file', file);
-      const response = await this.fetchApi(`/v1/port-orders/${orderId}/bill-copy`, {
+      const response = await this.fetchApi(apiPath`/v1/port-orders/${orderId}/bill-copy`, {
         method: 'POST',
         body: formData,
       });
@@ -1293,7 +1299,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       }
     },
     downloadCSR: async (orderId: string): Promise<Blob> => {
-      const response = await this.fetchApi(`/v1/port-orders/${orderId}/csr`, {
+      const response = await this.fetchApi(apiPath`/v1/port-orders/${orderId}/csr`, {
         method: 'GET',
       });
       if (!response.ok) {
@@ -1303,7 +1309,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.blob();
     },
     downloadBillCopy: async (orderId: string): Promise<Blob> => {
-      const response = await this.fetchApi(`/v1/port-orders/${orderId}/bill-copy`, {
+      const response = await this.fetchApi(apiPath`/v1/port-orders/${orderId}/bill-copy`, {
         method: 'GET',
       });
       if (!response.ok) {
@@ -1328,7 +1334,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
 
   dialPlans = {
     retrieve: async (dialPlanId: string): Promise<DialPlanData> => {
-      const response = await this.fetchApi(`/v1/dialplans/${dialPlanId}`);
+      const response = await this.fetchApi(apiPath`/v1/dialplans/${dialPlanId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to get dial plan: ${response.status} ${errorText}`);
@@ -1357,7 +1363,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     update: async (dialPlanId: string, data: Record<string, unknown>): Promise<DialPlanData> => {
-      const response = await this.fetchApi(`/v1/dialplans/${dialPlanId}`, {
+      const response = await this.fetchApi(apiPath`/v1/dialplans/${dialPlanId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
@@ -1372,7 +1378,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
 
   schedules = {
     retrieve: async (scheduleId: string): Promise<Schedule> => {
-      const response = await this.fetchApi(`/v1/schedules/${scheduleId}`);
+      const response = await this.fetchApi(apiPath`/v1/schedules/${scheduleId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new ApiError(
@@ -1383,7 +1389,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     update: async (scheduleId: string, params: ScheduleUpdateParams): Promise<Schedule> => {
-      const response = await this.fetchApi(`/v1/schedules/${scheduleId}`, {
+      const response = await this.fetchApi(apiPath`/v1/schedules/${scheduleId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
@@ -1447,7 +1453,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       );
     },
     retrieve: async (aiAgentId: string): Promise<AIAgent> => {
-      const response = await this.fetchApi(`/v1/ai-agents/${aiAgentId}`);
+      const response = await this.fetchApi(apiPath`/v1/ai-agents/${aiAgentId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new ApiError(
@@ -1458,7 +1464,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     update: async (aiAgentId: string, data: UpdateAIAgentRequest): Promise<AIAgent> => {
-      const response = await this.fetchApi(`/v1/ai-agents/${aiAgentId}`, {
+      const response = await this.fetchApi(apiPath`/v1/ai-agents/${aiAgentId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
@@ -1518,7 +1524,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     update: async (id: string, data: UpdateDeskphoneRequest): Promise<ProvisionedDevice> => {
-      const response = await this.fetchApi(`/v1/deskphones/${id}`, {
+      const response = await this.fetchApi(apiPath`/v1/deskphones/${id}`, {
         method: 'POST',
         body: JSON.stringify(data),
       });
@@ -1529,7 +1535,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     del: async (id: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/deskphones/${id}`, {
+      const response = await this.fetchApi(apiPath`/v1/deskphones/${id}`, {
         method: 'DELETE',
       });
       if (!response.ok) {
@@ -1542,7 +1548,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         deskphoneId: string,
         data: CreateDeskphoneLineRequest
       ): Promise<DeviceLine> => {
-        const response = await this.fetchApi(`/v1/deskphones/${deskphoneId}/lines`, {
+        const response = await this.fetchApi(apiPath`/v1/deskphones/${deskphoneId}/lines`, {
           method: 'POST',
           body: JSON.stringify(data),
         });
@@ -1553,7 +1559,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         return response.json();
       },
       list: async (deskphoneId: string): Promise<DeviceLine[]> => {
-        const response = await this.fetchApi(`/v1/deskphones/${deskphoneId}/lines`);
+        const response = await this.fetchApi(apiPath`/v1/deskphones/${deskphoneId}/lines`);
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to list deskphone lines: ${response.status} ${errorText}`);
@@ -1566,10 +1572,13 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         lineId: string,
         data: UpdateDeskphoneLineRequest
       ): Promise<DeviceLine> => {
-        const response = await this.fetchApi(`/v1/deskphones/${deskphoneId}/lines/${lineId}`, {
-          method: 'POST',
-          body: JSON.stringify(data),
-        });
+        const response = await this.fetchApi(
+          apiPath`/v1/deskphones/${deskphoneId}/lines/${lineId}`,
+          {
+            method: 'POST',
+            body: JSON.stringify(data),
+          }
+        );
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to update deskphone line: ${response.status} ${errorText}`);
@@ -1577,9 +1586,12 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         return response.json();
       },
       del: async (deskphoneId: string, lineId: string): Promise<void> => {
-        const response = await this.fetchApi(`/v1/deskphones/${deskphoneId}/lines/${lineId}`, {
-          method: 'DELETE',
-        });
+        const response = await this.fetchApi(
+          apiPath`/v1/deskphones/${deskphoneId}/lines/${lineId}`,
+          {
+            method: 'DELETE',
+          }
+        );
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to delete deskphone line: ${response.status} ${errorText}`);
@@ -1604,8 +1616,8 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
 
         const queryString = params.toString();
         const path = queryString
-          ? `/v1/deskphones/${deskphoneId}/events?${queryString}`
-          : `/v1/deskphones/${deskphoneId}/events`;
+          ? apiPath`/v1/deskphones/${deskphoneId}/events` + `?${queryString}`
+          : apiPath`/v1/deskphones/${deskphoneId}/events`;
 
         const response = await this.fetchApi(path);
         if (!response.ok) {
@@ -1632,7 +1644,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     retrieve: async (id: string): Promise<Device> => {
-      const response = await this.fetchApi(`/v1/devices/${id}`);
+      const response = await this.fetchApi(apiPath`/v1/devices/${id}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to get device: ${response.status} ${errorText}`);
@@ -1667,7 +1679,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return data.data ?? [];
     },
     update: async (id: string, request: UpdateDeviceRequest): Promise<Device> => {
-      const response = await this.fetchApi(`/v1/devices/${id}`, {
+      const response = await this.fetchApi(apiPath`/v1/devices/${id}`, {
         method: 'POST',
         body: JSON.stringify(request),
       });
@@ -1678,7 +1690,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     retrieveZeroTouch: async (id: string): Promise<DeviceZeroTouch> => {
-      const response = await this.fetchApi(`/v1/devices/${id}/zero-touch`);
+      const response = await this.fetchApi(apiPath`/v1/devices/${id}/zero-touch`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to retrieve device zero-touch: ${response.status} ${errorText}`);
@@ -1686,7 +1698,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     listButtons: async (id: string): Promise<PaginatedResponse<MaterializedButton>> => {
-      const response = await this.fetchApi(`/v1/devices/${id}/buttons`);
+      const response = await this.fetchApi(apiPath`/v1/devices/${id}/buttons`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to list device buttons: ${response.status} ${errorText}`);
@@ -1702,8 +1714,8 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       if (options?.page) params.set('page', options.page);
       const queryString = params.toString();
       const path = queryString
-        ? `/v1/devices/${id}/compatible_button_templates?${queryString}`
-        : `/v1/devices/${id}/compatible_button_templates`;
+        ? apiPath`/v1/devices/${id}/compatible_button_templates` + `?${queryString}`
+        : apiPath`/v1/devices/${id}/compatible_button_templates`;
       const response = await this.fetchApi(path);
       if (!response.ok) {
         const errorText = await response.text();
@@ -1722,8 +1734,8 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       if (options?.page) params.set('page', options.page);
       const queryString = params.toString();
       const path = queryString
-        ? `/v1/devices/${id}/button_overrides?${queryString}`
-        : `/v1/devices/${id}/button_overrides`;
+        ? apiPath`/v1/devices/${id}/button_overrides` + `?${queryString}`
+        : apiPath`/v1/devices/${id}/button_overrides`;
       const response = await this.fetchApi(path);
       if (!response.ok) {
         const errorText = await response.text();
@@ -1735,7 +1747,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       id: string,
       request: CreateDeviceButtonOverrideRequest
     ): Promise<DeviceButtonOverride> => {
-      const response = await this.fetchApi(`/v1/devices/${id}/button_overrides`, {
+      const response = await this.fetchApi(apiPath`/v1/devices/${id}/button_overrides`, {
         method: 'POST',
         body: JSON.stringify(request),
       });
@@ -1746,9 +1758,12 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     deleteButtonOverride: async (id: string, overrideId: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/devices/${id}/button_overrides/${overrideId}`, {
-        method: 'DELETE',
-      });
+      const response = await this.fetchApi(
+        apiPath`/v1/devices/${id}/button_overrides/${overrideId}`,
+        {
+          method: 'DELETE',
+        }
+      );
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to delete device button override: ${response.status} ${errorText}`);
@@ -1759,7 +1774,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         deviceId: string,
         request: AssignDeviceUserRequest
       ): Promise<DeviceUserAssignment> => {
-        const response = await this.fetchApi(`/v1/devices/${deviceId}/users`, {
+        const response = await this.fetchApi(apiPath`/v1/devices/${deviceId}/users`, {
           method: 'POST',
           body: JSON.stringify(request),
         });
@@ -1770,7 +1785,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         return response.json();
       },
       list: async (deviceId: string): Promise<DeviceUserAssignment[]> => {
-        const response = await this.fetchApi(`/v1/devices/${deviceId}/users`);
+        const response = await this.fetchApi(apiPath`/v1/devices/${deviceId}/users`);
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to list device users: ${response.status} ${errorText}`);
@@ -1779,7 +1794,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         return data.data ?? [];
       },
       del: async (deviceId: string, userId: string): Promise<void> => {
-        const response = await this.fetchApi(`/v1/devices/${deviceId}/users/${userId}`, {
+        const response = await this.fetchApi(apiPath`/v1/devices/${deviceId}/users/${userId}`, {
           method: 'DELETE',
         });
         if (!response.ok) {
@@ -1818,8 +1833,8 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       for (const e of options?.expand ?? []) params.append('expand[]', e);
       const queryString = params.toString();
       const path = queryString
-        ? `/v1/button_templates/${templateId}?${queryString}`
-        : `/v1/button_templates/${templateId}`;
+        ? apiPath`/v1/button_templates/${templateId}` + `?${queryString}`
+        : apiPath`/v1/button_templates/${templateId}`;
       const response = await this.fetchApi(path);
       if (!response.ok) {
         const errorText = await response.text();
@@ -1844,7 +1859,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       templateId: string,
       request: UpdateButtonTemplateRequest
     ): Promise<ButtonTemplate> => {
-      const response = await this.fetchApi(`/v1/button_templates/${templateId}`, {
+      const response = await this.fetchApi(apiPath`/v1/button_templates/${templateId}`, {
         method: 'POST',
         body: JSON.stringify(request),
       });
@@ -1855,7 +1870,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     del: async (templateId: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/button_templates/${templateId}`, {
+      const response = await this.fetchApi(apiPath`/v1/button_templates/${templateId}`, {
         method: 'DELETE',
       });
       if (!response.ok) {
@@ -1873,8 +1888,8 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         if (options?.page) params.set('page', options.page);
         const queryString = params.toString();
         const path = queryString
-          ? `/v1/button_templates/${templateId}/buttons?${queryString}`
-          : `/v1/button_templates/${templateId}/buttons`;
+          ? apiPath`/v1/button_templates/${templateId}/buttons` + `?${queryString}`
+          : apiPath`/v1/button_templates/${templateId}/buttons`;
         const response = await this.fetchApi(path);
         if (!response.ok) {
           const errorText = await response.text();
@@ -1886,7 +1901,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         templateId: string,
         request: CreateTemplateButtonRequest
       ): Promise<TemplateButton> => {
-        const response = await this.fetchApi(`/v1/button_templates/${templateId}/buttons`, {
+        const response = await this.fetchApi(apiPath`/v1/button_templates/${templateId}/buttons`, {
           method: 'POST',
           body: JSON.stringify(request),
         });
@@ -1902,7 +1917,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         request: UpdateTemplateButtonRequest
       ): Promise<TemplateButton> => {
         const response = await this.fetchApi(
-          `/v1/button_templates/${templateId}/buttons/${buttonId}`,
+          apiPath`/v1/button_templates/${templateId}/buttons/${buttonId}`,
           {
             method: 'POST',
             body: JSON.stringify(request),
@@ -1916,7 +1931,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       },
       del: async (templateId: string, buttonId: string): Promise<void> => {
         const response = await this.fetchApi(
-          `/v1/button_templates/${templateId}/buttons/${buttonId}`,
+          apiPath`/v1/button_templates/${templateId}/buttons/${buttonId}`,
           { method: 'DELETE' }
         );
         if (!response.ok) {
@@ -1940,7 +1955,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     retrieve: async (id: string): Promise<DECTBase> => {
-      const response = await this.fetchApi(`/v1/dect-bases/${id}`);
+      const response = await this.fetchApi(apiPath`/v1/dect-bases/${id}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to get DECT base: ${response.status} ${errorText}`);
@@ -1965,7 +1980,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return data.data ?? [];
     },
     update: async (id: string, data: UpdateDECTBaseRequest): Promise<DECTBase> => {
-      const response = await this.fetchApi(`/v1/dect-bases/${id}`, {
+      const response = await this.fetchApi(apiPath`/v1/dect-bases/${id}`, {
         method: 'POST',
         body: JSON.stringify(data),
       });
@@ -1976,7 +1991,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     del: async (id: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/dect-bases/${id}`, {
+      const response = await this.fetchApi(apiPath`/v1/dect-bases/${id}`, {
         method: 'DELETE',
       });
       if (!response.ok) {
@@ -1986,7 +2001,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     },
     handsets: {
       create: async (baseId: string, data: CreateDECTHandsetRequest): Promise<DECTHandset> => {
-        const response = await this.fetchApi(`/v1/dect-bases/${baseId}/handsets`, {
+        const response = await this.fetchApi(apiPath`/v1/dect-bases/${baseId}/handsets`, {
           method: 'POST',
           body: JSON.stringify(data),
         });
@@ -1997,7 +2012,9 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         return response.json();
       },
       retrieve: async (baseId: string, handsetId: string): Promise<DECTHandset> => {
-        const response = await this.fetchApi(`/v1/dect-bases/${baseId}/handsets/${handsetId}`);
+        const response = await this.fetchApi(
+          apiPath`/v1/dect-bases/${baseId}/handsets/${handsetId}`
+        );
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to get DECT handset: ${response.status} ${errorText}`);
@@ -2005,7 +2022,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         return response.json();
       },
       list: async (baseId: string): Promise<DECTHandset[]> => {
-        const response = await this.fetchApi(`/v1/dect-bases/${baseId}/handsets`);
+        const response = await this.fetchApi(apiPath`/v1/dect-bases/${baseId}/handsets`);
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to list DECT handsets: ${response.status} ${errorText}`);
@@ -2019,10 +2036,13 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         handsetId: string,
         data: UpdateDECTHandsetRequest
       ): Promise<DECTHandset> => {
-        const response = await this.fetchApi(`/v1/dect-bases/${baseId}/handsets/${handsetId}`, {
-          method: 'POST',
-          body: JSON.stringify(data),
-        });
+        const response = await this.fetchApi(
+          apiPath`/v1/dect-bases/${baseId}/handsets/${handsetId}`,
+          {
+            method: 'POST',
+            body: JSON.stringify(data),
+          }
+        );
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to update DECT handset: ${response.status} ${errorText}`);
@@ -2030,9 +2050,12 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         return response.json();
       },
       del: async (baseId: string, handsetId: string): Promise<void> => {
-        const response = await this.fetchApi(`/v1/dect-bases/${baseId}/handsets/${handsetId}`, {
-          method: 'DELETE',
-        });
+        const response = await this.fetchApi(
+          apiPath`/v1/dect-bases/${baseId}/handsets/${handsetId}`,
+          {
+            method: 'DELETE',
+          }
+        );
         if (!response.ok) {
           const errorText = await response.text();
           throw new Error(`Failed to delete DECT handset: ${response.status} ${errorText}`);
@@ -2046,7 +2069,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         data: CreateDECTExtensionRequest
       ): Promise<DECTExtension> => {
         const response = await this.fetchApi(
-          `/v1/dect-bases/${baseId}/handsets/${handsetId}/extensions`,
+          apiPath`/v1/dect-bases/${baseId}/handsets/${handsetId}/extensions`,
           {
             method: 'POST',
             body: JSON.stringify(data),
@@ -2060,7 +2083,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       },
       list: async (baseId: string, handsetId: string): Promise<DECTExtension[]> => {
         const response = await this.fetchApi(
-          `/v1/dect-bases/${baseId}/handsets/${handsetId}/extensions`
+          apiPath`/v1/dect-bases/${baseId}/handsets/${handsetId}/extensions`
         );
         if (!response.ok) {
           const errorText = await response.text();
@@ -2072,7 +2095,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       },
       del: async (baseId: string, handsetId: string, extensionId: string): Promise<void> => {
         const response = await this.fetchApi(
-          `/v1/dect-bases/${baseId}/handsets/${handsetId}/extensions/${extensionId}`,
+          apiPath`/v1/dect-bases/${baseId}/handsets/${handsetId}/extensions/${extensionId}`,
           {
             method: 'DELETE',
           }
@@ -2088,7 +2111,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
   account = {
     retrieve: async (): Promise<Account> => {
       const accountId = await this.getAccountId();
-      const response = await this.fetchApi(`/v1/accounts/${accountId}`);
+      const response = await this.fetchApi(apiPath`/v1/accounts/${accountId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to get account: ${response.status} ${errorText}`);
@@ -2097,7 +2120,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     },
     update: async (request: UpdateAccountRequest): Promise<Account> => {
       const accountId = await this.getAccountId();
-      const response = await this.fetchApi(`/v1/accounts/${accountId}`, {
+      const response = await this.fetchApi(apiPath`/v1/accounts/${accountId}`, {
         method: 'POST',
         body: JSON.stringify(request),
       });
@@ -2117,7 +2140,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
        */
       retrieve: async (): Promise<EffectivePricing> => {
         const accountId = await this.getAccountId();
-        const response = await this.fetchApi(`/v1/accounts/${accountId}/effective-pricing`);
+        const response = await this.fetchApi(apiPath`/v1/accounts/${accountId}/effective-pricing`);
         if (!response.ok) {
           const { message, code, details } = await extractApiError(
             response,
@@ -2139,7 +2162,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
         const params = new URLSearchParams();
         for (const e of options?.expand ?? []) params.append('expand[]', e);
         const query = params.toString();
-        const path = `/v1/accounts/${accountId}/tos${query ? `?${query}` : ''}`;
+        const path = apiPath`/v1/accounts/${accountId}/tos` + (query ? `?${query}` : '');
         const response = await this.fetchApi(path);
         if (!response.ok) {
           const { message, code, details } = await extractApiError(
@@ -2162,7 +2185,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       accept: async (version: string, options?: TosAcceptOptions): Promise<Tos> => {
         const accountId = await this.getAccountId();
         const acknowledgments = options?.acknowledgments;
-        const response = await this.fetchApi(`/v1/accounts/${accountId}/tos`, {
+        const response = await this.fetchApi(apiPath`/v1/accounts/${accountId}/tos`, {
           method: 'POST',
           body: JSON.stringify(acknowledgments ? { version, acknowledgments } : { version }),
         });
@@ -2223,7 +2246,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       );
     },
     del: async (userId: string): Promise<void> => {
-      const response = await this.fetchApi(`/v1/users/${userId}`, {
+      const response = await this.fetchApi(apiPath`/v1/users/${userId}`, {
         method: 'DELETE',
       });
       if (!response.ok) {
@@ -2249,7 +2272,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     retrieve: async (locationId: string): Promise<OnboardingLocation> => {
-      const response = await this.fetchApi(`/v1/locations/${locationId}`);
+      const response = await this.fetchApi(apiPath`/v1/locations/${locationId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to get location: ${response.status} ${errorText}`);
@@ -2268,7 +2291,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       locationId: string,
       request: UpdateLocationRequest
     ): Promise<OnboardingLocation> => {
-      const response = await this.fetchApi(`/v1/locations/${locationId}`, {
+      const response = await this.fetchApi(apiPath`/v1/locations/${locationId}`, {
         method: 'POST',
         body: JSON.stringify(request),
       });
@@ -2285,7 +2308,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     // E911 registration is automatic; provision-e911 is a no-op that returns the
     // location, and neither route is in the public API spec any more.
     validateE911: async (locationId: string): Promise<E911ValidationResult> => {
-      const response = await this.fetchApi(`/v1/locations/${locationId}/validate-e911`, {
+      const response = await this.fetchApi(apiPath`/v1/locations/${locationId}/validate-e911`, {
         method: 'POST',
       });
       if (!response.ok) {
@@ -2295,7 +2318,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return response.json();
     },
     provisionE911: async (locationId: string): Promise<OnboardingLocation> => {
-      const response = await this.fetchApi(`/v1/locations/${locationId}/provision-e911`, {
+      const response = await this.fetchApi(apiPath`/v1/locations/${locationId}/provision-e911`, {
         method: 'POST',
       });
       if (!response.ok) {
@@ -2321,9 +2344,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       return data.suggestions;
     },
     getPlaceDetails: async (placeId: string): Promise<ResolvedAddress> => {
-      const response = await this.fetchBffApi(
-        `/bff/v1/address-suggestions/${encodeURIComponent(placeId)}`
-      );
+      const response = await this.fetchBffApi(apiPath`/bff/v1/address-suggestions/${placeId}`);
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(`Failed to get place details: ${response.status} ${errorText}`);
@@ -2378,7 +2399,9 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
     if (!config) return null;
 
     try {
-      const response = await this.fetchApi(`${config.path}/${target}?expand[]=extensions`);
+      const response = await this.fetchApi(
+        config.path + apiPath`/${target}` + '?expand[]=extensions'
+      );
       if (!response.ok) return null;
       const data = await response.json();
       const ext = data.extensions?.data?.[0]?.number ?? null;

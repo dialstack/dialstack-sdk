@@ -41,6 +41,7 @@
 
 import * as crypto from 'crypto';
 import { PACKAGE_VERSION } from './version.js';
+import { apiPath } from './api-path.js';
 import {
   DialStackError,
   DialStackAuthenticationError,
@@ -4805,7 +4806,7 @@ export class DialStack {
     },
 
     retrieve: (accountId: string, options?: RequestOptions): Promise<Account> => {
-      return this._request('GET', `/v1/accounts/${accountId}`, undefined, options);
+      return this._request('GET', apiPath`/v1/accounts/${accountId}`, undefined, options);
     },
 
     update: (
@@ -4813,11 +4814,11 @@ export class DialStack {
       params: AccountUpdateParams,
       options?: RequestOptions
     ): Promise<Account> => {
-      return this._request('POST', `/v1/accounts/${accountId}`, params, options);
+      return this._request('POST', apiPath`/v1/accounts/${accountId}`, params, options);
     },
 
     del: (accountId: string, options?: RequestOptions): Promise<void> => {
-      return this._request('DELETE', `/v1/accounts/${accountId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/accounts/${accountId}`, undefined, options);
     },
 
     list: (params?: AccountListParams, options?: RequestOptions): PaginatedList<Account> => {
@@ -4841,7 +4842,7 @@ export class DialStack {
      * today.
      */
     retrievePricing: (accountId: string, options?: RequestOptions): Promise<AccountPricing> => {
-      return this._request('GET', `/v1/accounts/${accountId}/pricing`, undefined, options);
+      return this._request('GET', apiPath`/v1/accounts/${accountId}/pricing`, undefined, options);
     },
 
     /**
@@ -4856,7 +4857,7 @@ export class DialStack {
     ): Promise<EffectivePricing> => {
       return this._request(
         'GET',
-        `/v1/accounts/${accountId}/effective-pricing`,
+        apiPath`/v1/accounts/${accountId}/effective-pricing`,
         undefined,
         options
       );
@@ -4871,7 +4872,7 @@ export class DialStack {
       params: AccountPricingUpdateParams,
       options?: RequestOptions
     ): Promise<AccountPricing> => {
-      return this._request('POST', `/v1/accounts/${accountId}/pricing`, params, options);
+      return this._request('POST', apiPath`/v1/accounts/${accountId}/pricing`, params, options);
     },
 
     /**
@@ -4883,7 +4884,12 @@ export class DialStack {
       accountId: string,
       options?: RequestOptions
     ): Promise<DeviceSettingsResource> => {
-      return this._request('GET', `/v1/accounts/${accountId}/device-settings`, undefined, options);
+      return this._request(
+        'GET',
+        apiPath`/v1/accounts/${accountId}/device-settings`,
+        undefined,
+        options
+      );
     },
 
     /**
@@ -4898,7 +4904,12 @@ export class DialStack {
       params: DeviceSettingsUpdateParams,
       options?: RequestOptions
     ): Promise<DeviceSettingsResource> => {
-      return this._request('POST', `/v1/accounts/${accountId}/device-settings`, params, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/accounts/${accountId}/device-settings`,
+        params,
+        options
+      );
     },
 
     /**
@@ -4917,7 +4928,7 @@ export class DialStack {
         queryParams.set('tos_variant', options.tos_variant);
       }
       const query = queryParams.toString();
-      const path = `/v1/accounts/${accountId}/tos${query ? `?${query}` : ''}`;
+      const path = apiPath`/v1/accounts/${accountId}/tos` + (query ? `?${query}` : '');
       return this._request('GET', path, undefined, options);
     },
 
@@ -4945,7 +4956,7 @@ export class DialStack {
       params: TosAcceptParams,
       options?: RequestOptions
     ): Promise<Tos> => {
-      return this._request('POST', `/v1/accounts/${accountId}/tos`, params, options);
+      return this._request('POST', apiPath`/v1/accounts/${accountId}/tos`, params, options);
     },
 
     /**
@@ -4962,7 +4973,12 @@ export class DialStack {
        * account's phone numbers to another provider.
        */
       retrieve: (accountId: string, options?: RequestOptions): Promise<AccountPortOutPin> => {
-        return this._request('GET', `/v1/accounts/${accountId}/port-out-pin`, undefined, options);
+        return this._request(
+          'GET',
+          apiPath`/v1/accounts/${accountId}/port-out-pin`,
+          undefined,
+          options
+        );
       },
 
       /**
@@ -4976,7 +4992,12 @@ export class DialStack {
         params: AccountPortOutPinUpdateParams,
         options?: RequestOptions
       ): Promise<AccountPortOutPin> => {
-        return this._request('POST', `/v1/accounts/${accountId}/port-out-pin`, params, options);
+        return this._request(
+          'POST',
+          apiPath`/v1/accounts/${accountId}/port-out-pin`,
+          params,
+          options
+        );
       },
     },
   };
@@ -5019,7 +5040,12 @@ export class DialStack {
     },
 
     retrieve: (webhookEndpointId: string, options?: RequestOptions): Promise<WebhookEndpoint> => {
-      return this._request('GET', `/v1/webhook_endpoints/${webhookEndpointId}`, undefined, options);
+      return this._request(
+        'GET',
+        apiPath`/v1/webhook_endpoints/${webhookEndpointId}`,
+        undefined,
+        options
+      );
     },
 
     update: (
@@ -5027,13 +5053,18 @@ export class DialStack {
       params: WebhookEndpointUpdateParams,
       options?: RequestOptions
     ): Promise<WebhookEndpoint> => {
-      return this._request('POST', `/v1/webhook_endpoints/${webhookEndpointId}`, params, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/webhook_endpoints/${webhookEndpointId}`,
+        params,
+        options
+      );
     },
 
     del: (webhookEndpointId: string, options?: RequestOptions): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/webhook_endpoints/${webhookEndpointId}`,
+        apiPath`/v1/webhook_endpoints/${webhookEndpointId}`,
         undefined,
         options
       );
@@ -5070,7 +5101,7 @@ export class DialStack {
       userId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: UserExpand[] }
     ): Promise<User> => {
-      const path = `/v1/users/${userId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/users/${userId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -5079,14 +5110,14 @@ export class DialStack {
       params: UserUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<User> => {
-      return this._request('POST', `/v1/users/${userId}`, params, options);
+      return this._request('POST', apiPath`/v1/users/${userId}`, params, options);
     },
 
     del: (
       userId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/users/${userId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/users/${userId}`, undefined, options);
     },
 
     list: (
@@ -5120,7 +5151,7 @@ export class DialStack {
       userId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<DeviceSettingsResource> => {
-      return this._request('GET', `/v1/users/${userId}/device-settings`, undefined, options);
+      return this._request('GET', apiPath`/v1/users/${userId}/device-settings`, undefined, options);
     },
 
     /**
@@ -5133,7 +5164,7 @@ export class DialStack {
       params: DeviceSettingsUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<DeviceSettingsResource> => {
-      return this._request('POST', `/v1/users/${userId}/device-settings`, params, options);
+      return this._request('POST', apiPath`/v1/users/${userId}/device-settings`, params, options);
     },
 
     /** List the buttons this user changed on top of their phone's template. */
@@ -5147,7 +5178,7 @@ export class DialStack {
       if (params?.page) queryParams.set('page', params.page);
 
       const query = queryParams.toString();
-      const path = `/v1/users/${userId}/button_overrides${query ? `?${query}` : ''}`;
+      const path = apiPath`/v1/users/${userId}/button_overrides` + (query ? `?${query}` : '');
 
       const fetchPage = (url: string): Promise<ListResponse<UserButtonOverride>> => {
         return this._request('GET', url, undefined, options);
@@ -5166,7 +5197,7 @@ export class DialStack {
       params: DeviceButtonOverrideCreateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<UserButtonOverride> => {
-      return this._request('POST', `/v1/users/${userId}/button_overrides`, params, options);
+      return this._request('POST', apiPath`/v1/users/${userId}/button_overrides`, params, options);
     },
 
     /** Drop a user override, restoring the template's button at that position. */
@@ -5177,7 +5208,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/users/${userId}/button_overrides/${overrideId}`,
+        apiPath`/v1/users/${userId}/button_overrides/${overrideId}`,
         undefined,
         options
       );
@@ -5192,7 +5223,7 @@ export class DialStack {
       userId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<UserPresence> => {
-      return this._request('GET', `/v1/users/${userId}/presence`, undefined, options);
+      return this._request('GET', apiPath`/v1/users/${userId}/presence`, undefined, options);
     },
 
     /**
@@ -5203,7 +5234,7 @@ export class DialStack {
       userId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<QueueAgent> => {
-      return this._request('GET', `/v1/users/${userId}/queue-agent`, undefined, options);
+      return this._request('GET', apiPath`/v1/users/${userId}/queue-agent`, undefined, options);
     },
 
     /**
@@ -5216,7 +5247,7 @@ export class DialStack {
       params: QueueAgentUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<QueueAgent> => {
-      return this._request('POST', `/v1/users/${userId}/queue-agent`, params, options);
+      return this._request('POST', apiPath`/v1/users/${userId}/queue-agent`, params, options);
     },
 
     /**
@@ -5228,7 +5259,7 @@ export class DialStack {
       userId: string,
       options?: RequestOptions
     ): Promise<UserSessionsRevokeResponse> => {
-      return this._request('POST', `/v1/users/${userId}/revoke_sessions`, {}, options);
+      return this._request('POST', apiPath`/v1/users/${userId}/revoke_sessions`, {}, options);
     },
   };
 
@@ -5401,7 +5432,7 @@ export class DialStack {
       callId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: CallExpand[] }
     ): Promise<CallLog> => {
-      const path = `/v1/calls/${callId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/calls/${callId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -5410,14 +5441,14 @@ export class DialStack {
       params: CallUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('POST', `/v1/calls/${callId}`, params, options);
+      return this._request('POST', apiPath`/v1/calls/${callId}`, params, options);
     },
 
     retrieveTranscript: (
       callId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Transcript> => {
-      return this._request('GET', `/v1/calls/${callId}/transcript`, undefined, options);
+      return this._request('GET', apiPath`/v1/calls/${callId}/transcript`, undefined, options);
     },
 
     /**
@@ -5428,7 +5459,7 @@ export class DialStack {
       callId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Recording> => {
-      return this._request('GET', `/v1/calls/${callId}/recording`, undefined, options);
+      return this._request('GET', apiPath`/v1/calls/${callId}/recording`, undefined, options);
     },
 
     /**
@@ -5440,7 +5471,7 @@ export class DialStack {
       callId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/calls/${callId}/recording`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/calls/${callId}/recording`, undefined, options);
     },
 
     /**
@@ -5452,7 +5483,7 @@ export class DialStack {
       callId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/calls/${callId}/transcript`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/calls/${callId}/transcript`, undefined, options);
     },
 
     /**
@@ -5464,7 +5495,7 @@ export class DialStack {
       params: ListenerCreateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Listener> => {
-      return this._request('POST', `/v1/calls/${callId}/listeners`, params, options);
+      return this._request('POST', apiPath`/v1/calls/${callId}/listeners`, params, options);
     },
 
     listListeners: (
@@ -5477,7 +5508,7 @@ export class DialStack {
       if (params?.page) queryParams.set('page', params.page);
 
       const query = queryParams.toString();
-      const path = `/v1/calls/${callId}/listeners${query ? `?${query}` : ''}`;
+      const path = apiPath`/v1/calls/${callId}/listeners` + (query ? `?${query}` : '');
 
       const fetchPage = (url: string): Promise<ListResponse<Listener>> => {
         return this._request('GET', url, undefined, options);
@@ -5493,7 +5524,7 @@ export class DialStack {
     ): Promise<Listener> => {
       return this._request(
         'GET',
-        `/v1/calls/${callId}/listeners/${listenerId}`,
+        apiPath`/v1/calls/${callId}/listeners/${listenerId}`,
         undefined,
         options
       );
@@ -5509,7 +5540,12 @@ export class DialStack {
       params: ListenerUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Listener> => {
-      return this._request('POST', `/v1/calls/${callId}/listeners/${listenerId}`, params, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/calls/${callId}/listeners/${listenerId}`,
+        params,
+        options
+      );
     },
 
     /** Stop a listener and close its WebSocket. */
@@ -5520,7 +5556,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/calls/${callId}/listeners/${listenerId}`,
+        apiPath`/v1/calls/${callId}/listeners/${listenerId}`,
         undefined,
         options
       );
@@ -5536,7 +5572,12 @@ export class DialStack {
       callId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('POST', `/v1/calls/${callId}/recording/pause`, undefined, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/calls/${callId}/recording/pause`,
+        undefined,
+        options
+      );
     },
 
     /**
@@ -5547,7 +5588,12 @@ export class DialStack {
       callId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('POST', `/v1/calls/${callId}/recording/resume`, undefined, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/calls/${callId}/recording/resume`,
+        undefined,
+        options
+      );
     },
   };
 
@@ -5598,7 +5644,7 @@ export class DialStack {
       phoneNumber: string,
       options: RequestOptions & { dialstackAccount: string; expand?: Array<'last_call'> }
     ): Promise<RemoteNumber> => {
-      const path = `/v1/remote-numbers/${encodeURIComponent(phoneNumber)}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/remote-numbers/${phoneNumber}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
   };
@@ -5649,7 +5695,7 @@ export class DialStack {
       voicemailId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: VoicemailExpand[] }
     ): Promise<Voicemail> => {
-      const path = `/v1/voicemails/${voicemailId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/voicemails/${voicemailId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -5659,21 +5705,26 @@ export class DialStack {
       params: VoicemailUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Voicemail> => {
-      return this._request('POST', `/v1/voicemails/${voicemailId}`, params, options);
+      return this._request('POST', apiPath`/v1/voicemails/${voicemailId}`, params, options);
     },
 
     del: (
       voicemailId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/voicemails/${voicemailId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/voicemails/${voicemailId}`, undefined, options);
     },
 
     retrieveTranscript: (
       voicemailId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<VoicemailTranscript> => {
-      return this._request('GET', `/v1/voicemails/${voicemailId}/transcript`, undefined, options);
+      return this._request(
+        'GET',
+        apiPath`/v1/voicemails/${voicemailId}/transcript`,
+        undefined,
+        options
+      );
     },
   };
 
@@ -5698,7 +5749,7 @@ export class DialStack {
       form.append('file', file, options.filename ?? 'greeting');
       return this._request(
         'POST',
-        `/v1/voicemail_greetings/${owner}/${greetingType}`,
+        apiPath`/v1/voicemail_greetings/${owner}/${greetingType}`,
         form,
         options
       );
@@ -5712,7 +5763,7 @@ export class DialStack {
     ): Promise<VoicemailGreeting> => {
       return this._request(
         'GET',
-        `/v1/voicemail_greetings/${owner}/${greetingType}`,
+        apiPath`/v1/voicemail_greetings/${owner}/${greetingType}`,
         undefined,
         options
       );
@@ -5729,7 +5780,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/voicemail_greetings/${owner}/${greetingType}`,
+        apiPath`/v1/voicemail_greetings/${owner}/${greetingType}`,
         undefined,
         options
       );
@@ -5779,7 +5830,7 @@ export class DialStack {
       faxId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: FaxExpand[] }
     ): Promise<Fax> => {
-      const path = `/v1/faxes/${faxId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/faxes/${faxId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -5789,12 +5840,12 @@ export class DialStack {
       params: FaxUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Fax> => {
-      return this._request('POST', `/v1/faxes/${faxId}`, params, options);
+      return this._request('POST', apiPath`/v1/faxes/${faxId}`, params, options);
     },
 
     /** Delete the fax record. The referenced file keeps its own lifecycle. */
     del: (faxId: string, options: RequestOptions & { dialstackAccount: string }): Promise<void> => {
-      return this._request('DELETE', `/v1/faxes/${faxId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/faxes/${faxId}`, undefined, options);
     },
   };
 
@@ -5856,7 +5907,7 @@ export class DialStack {
       appendExpand(queryParams, options.expand);
 
       const query = queryParams.toString();
-      const path = `/v1/button_templates/${buttonTemplateId}${query ? `?${query}` : ''}`;
+      const path = apiPath`/v1/button_templates/${buttonTemplateId}` + (query ? `?${query}` : '');
       return this._request('GET', path, undefined, options);
     },
 
@@ -5865,7 +5916,12 @@ export class DialStack {
       params: ButtonTemplateUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<ButtonTemplate> => {
-      return this._request('POST', `/v1/button_templates/${buttonTemplateId}`, params, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/button_templates/${buttonTemplateId}`,
+        params,
+        options
+      );
     },
 
     del: (
@@ -5874,7 +5930,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/button_templates/${buttonTemplateId}`,
+        apiPath`/v1/button_templates/${buttonTemplateId}`,
         undefined,
         options
       );
@@ -5890,7 +5946,8 @@ export class DialStack {
       if (params?.page) queryParams.set('page', params.page);
 
       const query = queryParams.toString();
-      const path = `/v1/button_templates/${buttonTemplateId}/buttons${query ? `?${query}` : ''}`;
+      const path =
+        apiPath`/v1/button_templates/${buttonTemplateId}/buttons` + (query ? `?${query}` : '');
 
       const fetchPage = (url: string): Promise<ListResponse<TemplateButton>> => {
         return this._request('GET', url, undefined, options);
@@ -5910,7 +5967,7 @@ export class DialStack {
     ): Promise<TemplateButton> => {
       return this._request(
         'POST',
-        `/v1/button_templates/${buttonTemplateId}/buttons`,
+        apiPath`/v1/button_templates/${buttonTemplateId}/buttons`,
         params,
         options
       );
@@ -5925,7 +5982,7 @@ export class DialStack {
     ): Promise<TemplateButton> => {
       return this._request(
         'POST',
-        `/v1/button_templates/${buttonTemplateId}/buttons/${buttonId}`,
+        apiPath`/v1/button_templates/${buttonTemplateId}/buttons/${buttonId}`,
         params,
         options
       );
@@ -5938,7 +5995,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/button_templates/${buttonTemplateId}/buttons/${buttonId}`,
+        apiPath`/v1/button_templates/${buttonTemplateId}/buttons/${buttonId}`,
         undefined,
         options
       );
@@ -5990,7 +6047,7 @@ export class DialStack {
       deviceId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: DeviceExpand[] }
     ): Promise<Device> => {
-      const path = `/v1/devices/${deviceId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/devices/${deviceId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -6004,14 +6061,14 @@ export class DialStack {
       params: DeviceUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Device> => {
-      return this._request('POST', `/v1/devices/${deviceId}`, params, options);
+      return this._request('POST', apiPath`/v1/devices/${deviceId}`, params, options);
     },
 
     del: (
       deviceId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/devices/${deviceId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/devices/${deviceId}`, undefined, options);
     },
 
     /** Button templates whose buttons all fit this device's vendor and model. */
@@ -6025,7 +6082,8 @@ export class DialStack {
       if (params?.page) queryParams.set('page', params.page);
 
       const query = queryParams.toString();
-      const path = `/v1/devices/${deviceId}/compatible_button_templates${query ? `?${query}` : ''}`;
+      const path =
+        apiPath`/v1/devices/${deviceId}/compatible_button_templates` + (query ? `?${query}` : '');
 
       const fetchPage = (url: string): Promise<ListResponse<ButtonTemplate>> => {
         return this._request('GET', url, undefined, options);
@@ -6042,7 +6100,7 @@ export class DialStack {
       deviceId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<ListResponse<MaterializedButton>> => {
-      return this._request('GET', `/v1/devices/${deviceId}/buttons`, undefined, options);
+      return this._request('GET', apiPath`/v1/devices/${deviceId}/buttons`, undefined, options);
     },
 
     /**
@@ -6059,7 +6117,7 @@ export class DialStack {
       if (params?.page) queryParams.set('page', params.page);
 
       const query = queryParams.toString();
-      const path = `/v1/devices/${deviceId}/button_overrides${query ? `?${query}` : ''}`;
+      const path = apiPath`/v1/devices/${deviceId}/button_overrides` + (query ? `?${query}` : '');
 
       const fetchPage = (url: string): Promise<ListResponse<DeviceButtonOverride>> => {
         return this._request('GET', url, undefined, options);
@@ -6078,7 +6136,12 @@ export class DialStack {
       params: DeviceButtonOverrideCreateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<DeviceButtonOverride> => {
-      return this._request('POST', `/v1/devices/${deviceId}/button_overrides`, params, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/devices/${deviceId}/button_overrides`,
+        params,
+        options
+      );
     },
 
     /**
@@ -6092,7 +6155,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/devices/${deviceId}/button_overrides/${overrideId}`,
+        apiPath`/v1/devices/${deviceId}/button_overrides/${overrideId}`,
         undefined,
         options
       );
@@ -6108,14 +6171,14 @@ export class DialStack {
       params: DeviceAssignUserParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<DeviceUserAssignment> => {
-      return this._request('POST', `/v1/devices/${deviceId}/users`, params, options);
+      return this._request('POST', apiPath`/v1/devices/${deviceId}/users`, params, options);
     },
 
     listUsers: (
       deviceId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<ListResponse<DeviceUserAssignment>> => {
-      return this._request('GET', `/v1/devices/${deviceId}/users`, undefined, options);
+      return this._request('GET', apiPath`/v1/devices/${deviceId}/users`, undefined, options);
     },
 
     removeUser: (
@@ -6123,7 +6186,12 @@ export class DialStack {
       userId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/devices/${deviceId}/users/${userId}`, undefined, options);
+      return this._request(
+        'DELETE',
+        apiPath`/v1/devices/${deviceId}/users/${userId}`,
+        undefined,
+        options
+      );
     },
 
     /**
@@ -6141,7 +6209,7 @@ export class DialStack {
     ): Promise<DeviceCheckSyncResponse> => {
       return this._request(
         'POST',
-        `/v1/devices/${deviceId}/status/check-sync`,
+        apiPath`/v1/devices/${deviceId}/status/check-sync`,
         params ?? {},
         options
       );
@@ -6189,7 +6257,7 @@ export class DialStack {
       hardwareOrderId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: HardwareOrderExpand[] }
     ): Promise<HardwareOrder> => {
-      const path = `/v1/hardware-orders/${hardwareOrderId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/hardware-orders/${hardwareOrderId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -6207,7 +6275,12 @@ export class DialStack {
       params: HardwareOrderUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<HardwareOrder> => {
-      return this._request('POST', `/v1/hardware-orders/${hardwareOrderId}`, params, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/hardware-orders/${hardwareOrderId}`,
+        params,
+        options
+      );
     },
 
     /**
@@ -6219,7 +6292,12 @@ export class DialStack {
       hardwareOrderId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/hardware-orders/${hardwareOrderId}`, undefined, options);
+      return this._request(
+        'DELETE',
+        apiPath`/v1/hardware-orders/${hardwareOrderId}`,
+        undefined,
+        options
+      );
     },
 
     /**
@@ -6261,7 +6339,7 @@ export class DialStack {
       const [params, options] = splitPlaceArgs(paramsOrOptions, maybeOptions);
       return this._request(
         'POST',
-        `/v1/hardware-orders/${hardwareOrderId}/checkout`,
+        apiPath`/v1/hardware-orders/${hardwareOrderId}/checkout`,
         params,
         options
       );
@@ -6285,7 +6363,7 @@ export class DialStack {
       const [params, options] = splitPlaceArgs(paramsOrOptions, maybeOptions);
       return this._request(
         'POST',
-        `/v1/hardware-orders/${hardwareOrderId}/request`,
+        apiPath`/v1/hardware-orders/${hardwareOrderId}/request`,
         params,
         options
       );
@@ -6307,7 +6385,7 @@ export class DialStack {
       ): Promise<ShippingQuote> => {
         return this._request(
           'POST',
-          `/v1/hardware-orders/${hardwareOrderId}/shipping-quotes`,
+          apiPath`/v1/hardware-orders/${hardwareOrderId}/shipping-quotes`,
           {},
           options
         );
@@ -6320,7 +6398,7 @@ export class DialStack {
       ): Promise<ShippingQuote> => {
         return this._request(
           'GET',
-          `/v1/hardware-orders/${hardwareOrderId}/shipping-quotes/${shippingQuoteId}`,
+          apiPath`/v1/hardware-orders/${hardwareOrderId}/shipping-quotes/${shippingQuoteId}`,
           undefined,
           options
         );
@@ -6336,7 +6414,7 @@ export class DialStack {
     ): Promise<HardwareOrderItem> => {
       return this._request(
         'POST',
-        `/v1/hardware-orders/${hardwareOrderId}/items/${itemId}`,
+        apiPath`/v1/hardware-orders/${hardwareOrderId}/items/${itemId}`,
         params,
         options
       );
@@ -6428,7 +6506,7 @@ export class DialStack {
         params: AdminUserRetrieveParams | undefined,
         options: RequestOptions & { dialstackAccount: string }
       ): Promise<AdminUser> => {
-        const path = `/v1/admin/users/${adminUserId}${buildQuery(params)}`;
+        const path = apiPath`/v1/admin/users/${adminUserId}` + buildQuery(params);
         return this._request('GET', path, undefined, options);
       },
     },
@@ -6446,7 +6524,7 @@ export class DialStack {
       voiceAppId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: VoiceAppExpand[] }
     ): Promise<VoiceApp> => {
-      const path = `/v1/voice-apps/${voiceAppId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/voice-apps/${voiceAppId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -6455,14 +6533,14 @@ export class DialStack {
       params: VoiceAppUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<VoiceApp> => {
-      return this._request('POST', `/v1/voice-apps/${voiceAppId}`, params, options);
+      return this._request('POST', apiPath`/v1/voice-apps/${voiceAppId}`, params, options);
     },
 
     del: (
       voiceAppId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/voice-apps/${voiceAppId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/voice-apps/${voiceAppId}`, undefined, options);
     },
 
     list: (
@@ -6497,7 +6575,7 @@ export class DialStack {
       aiAgentId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: AIAgentExpand[] }
     ): Promise<AIAgent> => {
-      const path = `/v1/ai-agents/${aiAgentId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/ai-agents/${aiAgentId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -6506,14 +6584,14 @@ export class DialStack {
       params: AIAgentUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<AIAgent> => {
-      return this._request('POST', `/v1/ai-agents/${aiAgentId}`, params, options);
+      return this._request('POST', apiPath`/v1/ai-agents/${aiAgentId}`, params, options);
     },
 
     del: (
       aiAgentId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/ai-agents/${aiAgentId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/ai-agents/${aiAgentId}`, undefined, options);
     },
 
     list: (
@@ -6551,7 +6629,7 @@ export class DialStack {
       scheduleId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Schedule> => {
-      return this._request('GET', `/v1/schedules/${scheduleId}`, undefined, options);
+      return this._request('GET', apiPath`/v1/schedules/${scheduleId}`, undefined, options);
     },
 
     list: (
@@ -6586,12 +6664,7 @@ export class DialStack {
       phoneNumber: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<BlockedNumber> => {
-      return this._request(
-        'GET',
-        `/v1/blocked-numbers/${encodeURIComponent(phoneNumber)}`,
-        undefined,
-        options
-      );
+      return this._request('GET', apiPath`/v1/blocked-numbers/${phoneNumber}`, undefined, options);
     },
 
     update: (
@@ -6599,12 +6672,7 @@ export class DialStack {
       params: BlockedNumberUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<BlockedNumber> => {
-      return this._request(
-        'POST',
-        `/v1/blocked-numbers/${encodeURIComponent(phoneNumber)}`,
-        params,
-        options
-      );
+      return this._request('POST', apiPath`/v1/blocked-numbers/${phoneNumber}`, params, options);
     },
 
     del: (
@@ -6613,7 +6681,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/blocked-numbers/${encodeURIComponent(phoneNumber)}`,
+        apiPath`/v1/blocked-numbers/${phoneNumber}`,
         undefined,
         options
       );
@@ -6650,7 +6718,7 @@ export class DialStack {
       dialPlanId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: DialPlanExpand[] }
     ): Promise<DialPlan> => {
-      const path = `/v1/dialplans/${dialPlanId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/dialplans/${dialPlanId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -6687,7 +6755,7 @@ export class DialStack {
       number: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Extension> => {
-      return this._request('GET', `/v1/extensions/${number}`, undefined, options);
+      return this._request('GET', apiPath`/v1/extensions/${number}`, undefined, options);
     },
 
     update: (
@@ -6695,14 +6763,14 @@ export class DialStack {
       params: ExtensionUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Extension> => {
-      return this._request('POST', `/v1/extensions/${number}`, params, options);
+      return this._request('POST', apiPath`/v1/extensions/${number}`, params, options);
     },
 
     del: (
       number: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/extensions/${number}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/extensions/${number}`, undefined, options);
     },
 
     list: (
@@ -6737,7 +6805,7 @@ export class DialStack {
       ringGroupId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: RingGroupExpand[] }
     ): Promise<RingGroup> => {
-      const path = `/v1/ring_groups/${ringGroupId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/ring_groups/${ringGroupId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -6746,14 +6814,14 @@ export class DialStack {
       params: RingGroupUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<RingGroup> => {
-      return this._request('POST', `/v1/ring_groups/${ringGroupId}`, params, options);
+      return this._request('POST', apiPath`/v1/ring_groups/${ringGroupId}`, params, options);
     },
 
     del: (
       ringGroupId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/ring_groups/${ringGroupId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/ring_groups/${ringGroupId}`, undefined, options);
     },
 
     list: (
@@ -6780,7 +6848,12 @@ export class DialStack {
       params: RingGroupAddMemberParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<RingGroupMember> => {
-      return this._request('POST', `/v1/ring_groups/${ringGroupId}/members`, params, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/ring_groups/${ringGroupId}/members`,
+        params,
+        options
+      );
     },
 
     removeMember: (
@@ -6790,7 +6863,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/ring_groups/${ringGroupId}/members/${memberId}`,
+        apiPath`/v1/ring_groups/${ringGroupId}/members/${memberId}`,
         undefined,
         options
       );
@@ -6809,7 +6882,7 @@ export class DialStack {
       queueId: string,
       options: RequestOptions & { dialstackAccount: string; expand?: QueueExpand[] }
     ): Promise<Queue> => {
-      const path = `/v1/queues/${queueId}${expandQuery(options.expand)}`;
+      const path = apiPath`/v1/queues/${queueId}` + expandQuery(options.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -6818,14 +6891,14 @@ export class DialStack {
       params: QueueUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<Queue> => {
-      return this._request('POST', `/v1/queues/${queueId}`, params, options);
+      return this._request('POST', apiPath`/v1/queues/${queueId}`, params, options);
     },
 
     del: (
       queueId: string,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('DELETE', `/v1/queues/${queueId}`, undefined, options);
+      return this._request('DELETE', apiPath`/v1/queues/${queueId}`, undefined, options);
     },
 
     list: (
@@ -6864,7 +6937,7 @@ export class DialStack {
       if (params?.ending_before) queryParams.set('ending_before', params.ending_before);
 
       const query = queryParams.toString();
-      const path = `/v1/queues/${queueId}/members${query ? `?${query}` : ''}`;
+      const path = apiPath`/v1/queues/${queueId}/members` + (query ? `?${query}` : '');
 
       const fetchPage = (url: string): Promise<ListResponse<QueueMember>> => {
         return this._request('GET', url, undefined, options);
@@ -6878,7 +6951,7 @@ export class DialStack {
       params: QueueAddMemberParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<QueueMember> => {
-      return this._request('POST', `/v1/queues/${queueId}/members`, params, options);
+      return this._request('POST', apiPath`/v1/queues/${queueId}/members`, params, options);
     },
 
     updateMember: (
@@ -6887,7 +6960,12 @@ export class DialStack {
       params: QueueUpdateMemberParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<QueueMember> => {
-      return this._request('POST', `/v1/queues/${queueId}/members/${memberId}`, params, options);
+      return this._request(
+        'POST',
+        apiPath`/v1/queues/${queueId}/members/${memberId}`,
+        params,
+        options
+      );
     },
 
     removeMember: (
@@ -6897,7 +6975,7 @@ export class DialStack {
     ): Promise<void> => {
       return this._request(
         'DELETE',
-        `/v1/queues/${queueId}/members/${memberId}`,
+        apiPath`/v1/queues/${queueId}/members/${memberId}`,
         undefined,
         options
       );
