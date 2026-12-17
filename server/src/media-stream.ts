@@ -147,6 +147,13 @@ export interface MediaStreamTranscriptEvent {
   start_ms: number;
   end_ms: number;
   words: MediaStreamTranscriptWord[];
+  /**
+   * Present on finals only: milliseconds from the audio of the turn's last word
+   * reaching DialStack to this final being queued for your connection.
+   * Sending it to your socket is not included. Absent on a final that closes
+   * an interrupted turn.
+   */
+  latency_ms?: number;
 }
 
 /**

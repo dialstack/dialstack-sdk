@@ -144,6 +144,7 @@ describe('MediaStream', () => {
       is_final: true,
       sequence: 17,
       end_ms: 14310,
+      latency_ms: 640,
     };
     ws.emit('message', JSON.stringify(partial));
     ws.emit('message', JSON.stringify(final));
