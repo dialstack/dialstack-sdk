@@ -183,11 +183,11 @@ export interface AccountConfig {
 }
 
 /**
- * The Service Subscription Agreement an account signs. `canada` is the
- * Canadian agreement: every Canadian account is on it, and no US account can
- * be.
+ * The Service Subscription Agreement an account signs. `canada` and
+ * `canada_hipaa` are the Canadian editions of `standard` and `hipaa`: every
+ * Canadian account is on one of them, and no US account can be.
  */
-export type TosVariant = 'standard' | 'hipaa' | 'canada';
+export type TosVariant = 'standard' | 'hipaa' | 'canada' | 'canada_hipaa';
 
 /**
  * A checkbox shown when accepting the agreement. `emergency_limitations` is

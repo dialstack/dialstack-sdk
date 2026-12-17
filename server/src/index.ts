@@ -166,11 +166,11 @@ type EventCallback<T> = (event: T) => void;
 // ============================================================================
 
 /**
- * The Service Subscription Agreement an account signs. `canada` is the
- * Canadian agreement: every Canadian account is on it, and no US account can
- * be.
+ * The Service Subscription Agreement an account signs. `canada` and
+ * `canada_hipaa` are the Canadian editions of `standard` and `hipaa`: every
+ * Canadian account is on one of them, and no US account can be.
  */
-export type TosVariant = 'standard' | 'hipaa' | 'canada';
+export type TosVariant = 'standard' | 'hipaa' | 'canada' | 'canada_hipaa';
 
 /**
  * A checkbox shown when accepting the agreement. `emergency_limitations` is
@@ -4995,8 +4995,9 @@ export class DialStack {
      * Pass `tos_variant` to move the account onto a different agreement in
      * the same call. It is refused while a re-signature of the current
      * agreement is pending (409 `tos_resign_pending`) and when your platform
-     * is not cleared to offer that agreement (422). A Canadian account's
-     * agreement is always `canada` and a US account's never is (400).
+     * is not cleared to offer that agreement (422). A Canadian account names
+     * `canada` or `canada_hipaa`, and a US account `standard` or `hipaa`; any
+     * other is refused (400).
      *
      * Name the checkboxes the customer ticked in `acknowledgments`: the
      * Canadian agreement is refused (400) without all of them.
