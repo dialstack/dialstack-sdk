@@ -39,7 +39,7 @@ export type ButtonTarget =
   | { digits: string } // dtmf
   | { url: string } // url
   | { address: string; port: number } // multicast
-  | { mode: 'blind' | 'attended' } // transfer
+  | { mode: 'blind' | 'attended'; destination?: string; user?: string } // transfer
   | Record<string, never>; // conference, dnd, record_toggle, park (auto), forward (default), voicemail (own mailbox)
 
 /**
@@ -60,7 +60,15 @@ export type ButtonParams =
   | { type: 'url'; target: { url: string } }
   | { type: 'multicast'; target: { address: string; port: number } }
   | { type: 'conference'; target?: Record<string, never> }
-  | { type: 'transfer'; target: { mode: 'blind' | 'attended' } }
+  | {
+      type: 'transfer';
+      /**
+       * Without `destination` or `user`, the phone's Transfer key. With one of
+       * them (never both), one press blind-transfers the active call there, so
+       * `mode` must be `'blind'`. `user` is a user ID, dialed at its extension.
+       */
+      target: { mode: 'blind' | 'attended'; destination?: string; user?: string };
+    }
   | { type: 'forward'; target?: { destination?: string } }
   | { type: 'park'; target?: { slot?: number } }
   | { type: 'intercom'; target: { user: string } }
