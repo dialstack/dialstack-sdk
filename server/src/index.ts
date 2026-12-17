@@ -4029,9 +4029,9 @@ export interface AttachAction {
 export interface TransferAction {
   type: 'transfer';
   /**
-   * Extension number, E.164 number, or `sip:` URI. A `sip:` transfer is not
-   * encrypted (plain SIP over UDP or TCP, unencrypted audio); use an
-   * `AttachAction` when the audio must be encrypted in transit.
+   * Extension number, E.164 number, or `sip:` or `sips:` URI. Signaling and
+   * audio are encrypted with a `sips:` URI or a `sip:` URI ending in
+   * `;transport=tls`, and not encrypted with any other `sip:` URI.
    */
   target: string;
   /**

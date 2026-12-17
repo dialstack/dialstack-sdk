@@ -252,7 +252,7 @@ src/
 - `RETELL_AGENT_VERSION` (optional) picks the agent version that answers; unset, Retell picks. A new agent is unpublished until you publish it.
 - The caller's and called numbers are sent as `retell_llm_dynamic_variables` (`caller_number`, `called_number`), and as `from_number` / `to_number`. Reference them in the agent's prompt or begin message as `{{caller_number}}`.
 - Once transferred, the call belongs to Retell: DialStack is out of the conversation, and `TRANSFER_TARGET` doesn't apply. Retell's own transfer feature doesn't work with this method either.
-- The SIP leg is plain SIP and RTP (not encrypted); see [Call Control](https://docs.dialstack.ai/guides/voiceai/call-control#transfer-to-a-sip-address-eg-an-ai-voice-agent).
+- The SIP leg is not encrypted with `;transport=tcp`; use `;transport=tls` to encrypt it, see [Call Control](https://docs.dialstack.ai/guides/voiceai/call-control#transfer-to-a-sip-address-eg-an-ai-voice-agent).
 - If registering fails or the transfer is refused, the example hangs up the call. In production, transfer the caller to a person instead.
 
 ## Audio plumbing notes
