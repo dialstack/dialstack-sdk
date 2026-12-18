@@ -2351,6 +2351,52 @@ export type {
   VoicemailSettingsUpdateParams,
 };
 
+/**
+ * A metered product in `usageSummaries`. Only `live_transcription` today;
+ * more may be added, so handle values you don't know.
+ */
+export type UsageProduct = 'live_transcription' | (string & {});
+
+/**
+ * One account's usage of one product (and model) in one time window, priced
+ * at the platform's buy rate. An estimate: the bill is authoritative.
+ */
+export interface UsageSummary {
+  object: 'usage_summary';
+  account: string;
+  /** Whether the account is live (`true`) or in test mode (`false`). */
+  livemode: boolean;
+  product: UsageProduct;
+  /** The model, for a product metered per model (`live_transcription`); null otherwise. */
+  model: string | null;
+  /** Start of the window, inclusive. */
+  start_time: string;
+  /** End of the window, exclusive. */
+  end_time: string;
+  /** Minutes, as a decimal string. */
+  quantity: string;
+  unit: 'minute';
+  /** The buy rate per `unit`, in cents, as a decimal string. Null for a model without a catalog rate. */
+  rate_decimal: string | null;
+  /** In cents, rounded half up. Null when `rate_decimal` is. */
+  amount: number | null;
+  /** In cents before rounding: add these, not `amount`, to total summaries. */
+  amount_decimal: string | null;
+  currency: 'usd' | 'cad';
+}
+
+export interface UsageSummaryListParams {
+  /** Start of the range, inclusive: RFC 3339 in UTC, whole seconds (`2026-12-01T00:00:00Z`). */
+  start_time: string;
+  /** End of the range, exclusive: RFC 3339 in UTC, whole seconds, at most 90 days after `start_time`. */
+  end_time: string;
+  /** UTC days or hours; one summary per range (split at month starts) when omitted. */
+  granularity?: 'hour' | 'day';
+  product?: UsageProduct[];
+  limit?: number;
+  page?: string;
+}
+
 export type DeviceRegistrationStatus = 'registered' | 'not_registered';
 
 export type DeviceMulticellRole = 'single' | 'data_master' | 'secondary';
@@ -5241,6 +5287,33 @@ export class DialStack {
       options?: VoicemailSettingsRequestOptions
     ): Promise<VoicemailSettings> => {
       return this._request('POST', '/v1/voicemail_settings', params, options);
+    },
+  };
+
+  /**
+   * The platform's metered usage by when it happened, per account, product
+   * and window. A live key covers the live accounts, a test key the
+   * test-mode ones; `dialstackAccount` narrows it to one account.
+   */
+  usageSummaries = {
+    list: (
+      params: UsageSummaryListParams,
+      options?: RequestOptions
+    ): PaginatedList<UsageSummary> => {
+      const queryParams = new URLSearchParams();
+      queryParams.set('start_time', params.start_time);
+      queryParams.set('end_time', params.end_time);
+      if (params.granularity) queryParams.set('granularity', params.granularity);
+      for (const product of params.product ?? []) queryParams.append('product[]', product);
+      if (params.limit !== undefined) queryParams.set('limit', String(params.limit));
+      if (params.page) queryParams.set('page', params.page);
+      const path = `/v1/usage_summaries?${queryParams.toString()}`;
+
+      const fetchPage = (url: string): Promise<ListResponse<UsageSummary>> => {
+        return this._request('GET', url, undefined, options);
+      };
+
+      return createPaginatedList(this._request('GET', path, undefined, options), fetchPage);
     },
   };
 
