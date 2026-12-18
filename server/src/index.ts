@@ -366,6 +366,24 @@ export interface AccountConfig {
    */
   redaction_enabled?: boolean;
   /**
+   * What `redaction_enabled` redacts. Unset or null means every category,
+   * including any added later; an empty list is rejected.
+   */
+  redaction_categories?: Array<
+    | 'payment_card'
+    | 'bank_account'
+    | 'government_id'
+    | 'health_number'
+    | 'credentials'
+    | 'person_name'
+    | 'address'
+    | 'email_address'
+    | 'phone_number'
+    | 'date_time'
+    | 'age'
+    | 'other_identifier'
+  > | null;
+  /**
    * How long transcript text and AI summaries are kept before the text is
    * cleared; the call and voicemail records are kept either way (default: 365,
    * max: 2555). Zero or negative means use the default.
