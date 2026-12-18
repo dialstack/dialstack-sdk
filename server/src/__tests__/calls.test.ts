@@ -438,6 +438,52 @@ describe('Calls', () => {
       expect(listener.transcript_model).toBe('assemblyai/3.7-realtime');
     });
 
+    it('sends and returns keyterms on create and update', async () => {
+      const listenerBody = {
+        id: 'lstn_123',
+        call_id: 'call_123',
+        url: 'wss://example.com/text',
+        channel: 'caller',
+        include: ['transcript'],
+        transcript_model: 'assemblyai/3.7-realtime',
+        transcript_keyterms: ['Okonkwo', 'Periodontal'],
+        created_at: '2026-01-01T00:00:00Z',
+      };
+      mockJSON(listenerBody, 201);
+
+      const created = await dialstack.calls.createListener(
+        'call_123',
+        {
+          url: 'wss://example.com/text',
+          channel: 'caller',
+          include: ['transcript'],
+          transcript_model: 'assemblyai/3.7-realtime',
+          transcript_keyterms: ['Okonkwo', 'Periodontal'],
+        },
+        acct
+      );
+
+      expect(JSON.parse(requestInit().body as string).transcript_keyterms).toEqual([
+        'Okonkwo',
+        'Periodontal',
+      ]);
+      expect(created.transcript_keyterms).toEqual(['Okonkwo', 'Periodontal']);
+
+      mockJSON({ ...listenerBody, transcript_keyterms: [] }, 200);
+      const cleared = await dialstack.calls.updateListener(
+        'call_123',
+        'lstn_123',
+        { include: ['transcript'], transcript_keyterms: [] },
+        acct
+      );
+
+      expect(JSON.parse(mockFetch.mock.calls[1][1].body as string)).toEqual({
+        include: ['transcript'],
+        transcript_keyterms: [],
+      });
+      expect(cleared.transcript_keyterms).toEqual([]);
+    });
+
     it('updates what a listener receives', async () => {
       mockJSON(
         {

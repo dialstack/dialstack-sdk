@@ -1925,6 +1925,11 @@ export interface Listener {
    * `transcript`.
    */
   transcript_model: string | null;
+  /**
+   * The keyterms the transcript is biased toward, as stored: trimmed, with
+   * repeats that differ only in case removed. Empty without a transcript.
+   */
+  transcript_keyterms: string[];
   created_at: string;
 }
 
@@ -1944,6 +1949,12 @@ export interface ListenerCreateParams {
    * and only valid then; a model that is not offered is rejected with 422.
    */
   transcript_model?: string;
+  /**
+   * Words and phrases expected on the call, such as names, so the transcript
+   * spells them right: up to 100 terms of up to 50 characters. Only valid when
+   * `include` contains `transcript`. A hint, not a guarantee.
+   */
+  transcript_keyterms?: string[];
   /** Sent as `Authorization: Bearer` on the WebSocket upgrade. Write-only: never returned. */
   stream_auth_token?: string;
 }
@@ -1957,6 +1968,11 @@ export interface ListenerUpdateParams {
    * `transcript`.
    */
   transcript_model?: string;
+  /**
+   * Replaces the listener's keyterms; omit to keep them, `[]` to clear them.
+   * Switching the transcript off clears them.
+   */
+  transcript_keyterms?: string[];
 }
 
 export interface ListenerListParams {
