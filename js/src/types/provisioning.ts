@@ -379,10 +379,10 @@ export interface DeviceSettings {
 }
 
 /** The level a device setting's default is inherited from. `global` is the DialStack default. */
-export type DeviceSettingsSource = 'global' | 'platform' | 'account';
+export type DeviceSettingsSource = 'global' | 'platform' | 'organization' | 'account';
 
 /**
- * The device settings of one level of the inheritance chain (an account):
+ * The device settings of one level of the inheritance chain (an organization, an account or a user):
  * what it sets itself, the defaults it inherits, where each default comes from,
  * and which settings it can change.
  */

@@ -141,6 +141,16 @@ export interface RequestOptions {
   dialstackAccount?: string;
 }
 
+/** Request options for `voicemailSettings`, the one resource that takes `DialStack-Organization`. */
+export interface VoicemailSettingsRequestOptions extends RequestOptions {
+  /**
+   * Act on one of your organizations' defaults instead of your platform's
+   * (passed as the DialStack-Organization header). Can't be combined with
+   * `dialstackAccount`.
+   */
+  dialstackOrganization?: string;
+}
+
 export interface RequestEvent {
   method: string;
   path: string;
@@ -201,6 +211,13 @@ export interface Account {
   id: string;
   email: string | null;
   primary_contact_name: string | null;
+  /** The organization the account belongs to, or null when it belongs to none. */
+  organization: string | null;
+  /**
+   * The organization you asked to move this signed account to, until its owner
+   * transfers it there in the portal. Null when no move is waiting.
+   */
+  pending_organization: string | null;
   config: AccountConfig;
   hold_music_clip_id: string | null;
   /** Audio clip played to both parties when an outbound call to an external number is answered. */
@@ -412,8 +429,17 @@ export interface AccountCreateParamsBase {
   /** Account owner's name. Required. */
   primary_contact_name: string;
   config?: AccountConfig;
-  /** Agreed monthly rates, in cents. Required when creating an account. */
-  pricing: AccountPricingParams;
+  /**
+   * Agreed monthly rates, in cents. Required unless the account is created in an
+   * organization, whose rates it is billed at.
+   */
+  pricing?: AccountPricingParams;
+  /**
+   * Organization to create the account in. With an organization's key the
+   * account is always created in that organization. The account has no owner of
+   * its own: the organization's owner accepts the agreement for it.
+   */
+  organization?: string;
   /**
    * Which Service Subscription Agreement this account must sign. Choose
    * `hipaa` for a customer handling protected health information — it is the
@@ -485,6 +511,15 @@ export interface AccountPortOutPinUpdateParams {
 export interface AccountUpdateParams {
   email?: string;
   primary_contact_name?: string;
+  /**
+   * Move the account into an organization, which then owns it, or `null` to take
+   * it out of its organization. Your platform's key only. Once the account has
+   * signed its agreement, this only sets `pending_organization`: its owner
+   * transfers it in the portal. Send the current value to cancel.
+   */
+  organization?: string | null;
+  /** Who owns the account once it leaves its organization. Required with `organization: null`, which is refused once the account has signed. */
+  owner_email?: string;
   config?: AccountConfig;
   hold_music_clip_id?: string | null;
   /** Set or clear the clip played when an outbound call to an external number is answered. */
@@ -505,6 +540,107 @@ export interface AccountUpdateParams {
 export interface AccountListParams {
   limit?: number;
   page?: string;
+  /** Only the accounts in this organization. */
+  organization?: string;
+}
+
+export interface OrganizationCapabilities {
+  /** The organization's secret keys work, on its member accounts only. */
+  api_access: boolean;
+  /** The organization can create webhook endpoints for its member accounts' events. */
+  webhooks: boolean;
+  /**
+   * Its keys and admins can read recordings, transcripts, summaries, sentiment and fax
+   * content, for the accounts its agreement covers.
+   */
+  phi_content: boolean;
+  /** It can create accounts, which are billed at its rates. */
+  account_creation: boolean;
+  /** Its keys and admins can change member accounts as an account admin can; otherwise they only read. */
+  account_management: boolean;
+}
+
+/**
+ * A group of accounts on your platform, which it owns: its owner accepts the
+ * service agreement for them, and they are billed at its rates. It has its own
+ * admins and, as you allow, its own API keys and webhook endpoints.
+ */
+export interface Organization {
+  id: string;
+  object: 'organization';
+  name: string;
+  capabilities: OrganizationCapabilities;
+  created_at: string;
+  updated_at: string;
+}
+
+/** An organization's rates in one currency, in cents of it. */
+export interface OrganizationRates extends AccountPricing {
+  currency: AccountCurrency;
+}
+
+/** What an organization's accounts are billed, one set of rates per currency. */
+export interface OrganizationPricing {
+  object: 'organization_pricing';
+  rates: OrganizationRates[];
+}
+
+/** An organization's rates in force in one currency, in cents of it. */
+export interface OrganizationEffectiveRates extends Omit<
+  EffectivePricing,
+  'object' | 'country' | 'currency' | 'recovery_fees'
+> {
+  currency: AccountCurrency;
+  /**
+   * The countries of the organization's accounts billed in this currency. While
+   * it has none, `US` for USD and `CA` for CAD. When `CA` is listed, show the
+   * cost-recovery fees beside the prices.
+   */
+  countries: AccountCountry[];
+  recovery_fees: RecoveryFees;
+}
+
+/**
+ * What an organization's accounts are billed today, one set of rates per
+ * currency, and any agreed change that has not started yet.
+ */
+export interface OrganizationEffectivePricing {
+  object: 'organization_effective_pricing';
+  rates: OrganizationEffectiveRates[];
+}
+
+export interface OrganizationPricingUpdateParams {
+  /** One entry per currency. A currency you leave out keeps its rates. */
+  rates: (AccountPricingParams & { currency: AccountCurrency })[];
+}
+
+export interface OrganizationCreateParams {
+  name: string;
+  /**
+   * The organization's owner, who accepts the service agreement for its
+   * accounts. They are emailed an invitation to sign in.
+   */
+  owner_email: string;
+  /** Rates in USD, and in CAD too when Canadian accounts are enabled for your platform. */
+  pricing: OrganizationPricingUpdateParams;
+  capabilities?: Partial<OrganizationCapabilities>;
+}
+
+export interface OrganizationUpdateParams {
+  name?: string;
+  /** Capabilities to change; omitted ones keep their value. */
+  capabilities?: Partial<OrganizationCapabilities>;
+}
+
+export interface OrganizationListParams {
+  limit?: number;
+  page?: string;
+}
+
+export interface DeletedOrganization {
+  id: string;
+  object: 'organization';
+  deleted: true;
 }
 
 export interface AccountPricing {
@@ -689,6 +825,8 @@ export interface WebhookEndpoint {
   enabled_events: string[];
   status: 'enabled' | 'disabled';
   description: string | null;
+  /** The organization the endpoint belongs to, or null for your platform's own. */
+  organization: string | null;
   /** Present only on the create response. Store it to verify signatures. */
   secret?: string;
   created_at: string;
@@ -699,6 +837,11 @@ export interface WebhookEndpointCreateParams {
   /** Defaults to `["*"]` (all events) when omitted. */
   enabled_events?: string[];
   description?: string;
+  /**
+   * The organization the endpoint belongs to. It then receives the events of the
+   * organization's member accounts. Can't be combined with `dialstackAccount`.
+   */
+  organization?: string;
 }
 
 export interface WebhookEndpointUpdateParams {
@@ -711,6 +854,8 @@ export interface WebhookEndpointUpdateParams {
 export interface WebhookEndpointListParams {
   limit?: number;
   page?: string;
+  /** Only the endpoints that belong to this organization. */
+  organization?: string;
 }
 
 export interface AccountPricingParams {
@@ -4655,7 +4800,7 @@ export class DialStack {
     method: string,
     path: string,
     body?: unknown,
-    options?: RequestOptions
+    options?: RequestOptions | VoicemailSettingsRequestOptions
   ): Promise<T> {
     const url = `${this._apiUrl}${path}`;
     const timeout = options?.timeout ?? this._timeout;
@@ -4681,6 +4826,10 @@ export class DialStack {
 
     if (options?.dialstackAccount) {
       headers['DialStack-Account'] = options.dialstackAccount;
+    }
+
+    if (options && 'dialstackOrganization' in options && options.dialstackOrganization) {
+      headers['DialStack-Organization'] = options.dialstackOrganization;
     }
 
     const requestStartTime = Date.now();
@@ -4875,6 +5024,7 @@ export class DialStack {
       const queryParams = new URLSearchParams();
       if (params?.limit !== undefined) queryParams.set('limit', String(params.limit));
       if (params?.page) queryParams.set('page', params.page);
+      if (params?.organization) queryParams.set('organization', params.organization);
 
       const query = queryParams.toString();
       const path = `/v1/accounts${query ? `?${query}` : ''}`;
@@ -5054,13 +5204,14 @@ export class DialStack {
   };
 
   /**
-   * The voicemail defaults a platform or an account sets for every user and
-   * shared voicemail box beneath it. Without `dialstackAccount` these are the
-   * platform's, for the key's mode (a test key reads and writes the sandbox
-   * set); with it, that account's. A user's or box's own value always wins.
+   * The voicemail defaults a platform, an organization or an account sets for
+   * every user and shared voicemail box beneath it. With the platform's key
+   * alone these are the platform's, for the key's mode (a test key reads and
+   * writes the sandbox set); with `dialstackOrganization`, that organization's;
+   * with `dialstackAccount`, that account's. A user's or box's own value always wins.
    */
   voicemailSettings = {
-    retrieve: (options?: RequestOptions): Promise<VoicemailSettings> => {
+    retrieve: (options?: VoicemailSettingsRequestOptions): Promise<VoicemailSettings> => {
       return this._request('GET', '/v1/voicemail_settings', undefined, options);
     },
 
@@ -5071,7 +5222,7 @@ export class DialStack {
      */
     update: (
       params: VoicemailSettingsUpdateParams,
-      options?: RequestOptions
+      options?: VoicemailSettingsRequestOptions
     ): Promise<VoicemailSettings> => {
       return this._request('POST', '/v1/voicemail_settings', params, options);
     },
@@ -5082,6 +5233,128 @@ export class DialStack {
    * determined by the API key used — a test key creates and lists sandbox
    * endpoints, a live key creates and lists live endpoints.
    */
+  organizations = {
+    create: (params: OrganizationCreateParams, options?: RequestOptions): Promise<Organization> => {
+      return this._request('POST', '/v1/organizations', params, options);
+    },
+
+    /** An organization's key can retrieve its own organization. */
+    retrieve: (organizationId: string, options?: RequestOptions): Promise<Organization> => {
+      return this._request('GET', `/v1/organizations/${organizationId}`, undefined, options);
+    },
+
+    update: (
+      organizationId: string,
+      params: OrganizationUpdateParams,
+      options?: RequestOptions
+    ): Promise<Organization> => {
+      return this._request('POST', `/v1/organizations/${organizationId}`, params, options);
+    },
+
+    /**
+     * Delete an organization, which must have no accounts. Its keys stop working
+     * and its webhook endpoints and admins are removed.
+     */
+    del: (organizationId: string, options?: RequestOptions): Promise<DeletedOrganization> => {
+      return this._request('DELETE', `/v1/organizations/${organizationId}`, undefined, options);
+    },
+
+    /**
+     * Retrieve the latest agreed rates; see `retrieveEffectivePricing` for what
+     * is billed today. An organization's key can retrieve its own.
+     */
+    retrievePricing: (
+      organizationId: string,
+      options?: RequestOptions
+    ): Promise<OrganizationPricing> => {
+      return this._request(
+        'GET',
+        `/v1/organizations/${organizationId}/pricing`,
+        undefined,
+        options
+      );
+    },
+
+    /**
+     * Retrieve what the organization's accounts are billed today, plus any
+     * agreed change that has not started yet. Use this rather than
+     * `retrievePricing` when quoting a price. An organization's key can retrieve
+     * its own.
+     */
+    retrieveEffectivePricing: (
+      organizationId: string,
+      options?: RequestOptions
+    ): Promise<OrganizationEffectivePricing> => {
+      return this._request(
+        'GET',
+        `/v1/organizations/${organizationId}/effective-pricing`,
+        undefined,
+        options
+      );
+    },
+
+    /** The organization's accounts are billed at the new rates from next month. */
+    updatePricing: (
+      organizationId: string,
+      params: OrganizationPricingUpdateParams,
+      options?: RequestOptions
+    ): Promise<OrganizationPricing> => {
+      return this._request('POST', `/v1/organizations/${organizationId}/pricing`, params, options);
+    },
+
+    /**
+     * Retrieve the device settings the organization's accounts inherit, and the
+     * platform defaults beneath them. An organization's key can retrieve its own.
+     */
+    retrieveDeviceSettings: (
+      organizationId: string,
+      options?: RequestOptions
+    ): Promise<DeviceSettingsResource> => {
+      return this._request(
+        'GET',
+        `/v1/organizations/${organizationId}/device-settings`,
+        undefined,
+        options
+      );
+    },
+
+    /**
+     * Change the organization's device settings. `settings` is merged into what
+     * the organization already sets: send only what you change, `null` to clear
+     * a setting back to the platform's default.
+     */
+    updateDeviceSettings: (
+      organizationId: string,
+      params: DeviceSettingsUpdateParams,
+      options?: RequestOptions
+    ): Promise<DeviceSettingsResource> => {
+      return this._request(
+        'POST',
+        `/v1/organizations/${organizationId}/device-settings`,
+        params,
+        options
+      );
+    },
+
+    list: (
+      params?: OrganizationListParams,
+      options?: RequestOptions
+    ): PaginatedList<Organization> => {
+      const queryParams = new URLSearchParams();
+      if (params?.limit !== undefined) queryParams.set('limit', String(params.limit));
+      if (params?.page) queryParams.set('page', params.page);
+
+      const query = queryParams.toString();
+      const path = `/v1/organizations${query ? `?${query}` : ''}`;
+
+      const fetchPage = (url: string): Promise<ListResponse<Organization>> => {
+        return this._request('GET', url, undefined, options);
+      };
+
+      return createPaginatedList(this._request('GET', path, undefined, options), fetchPage);
+    },
+  };
+
   webhookEndpoints = {
     create: (
       params: WebhookEndpointCreateParams,
@@ -5128,6 +5401,7 @@ export class DialStack {
       const queryParams = new URLSearchParams();
       if (params?.limit !== undefined) queryParams.set('limit', String(params.limit));
       if (params?.page) queryParams.set('page', params.page);
+      if (params?.organization) queryParams.set('organization', params.organization);
 
       const query = queryParams.toString();
       const path = `/v1/webhook_endpoints${query ? `?${query}` : ''}`;

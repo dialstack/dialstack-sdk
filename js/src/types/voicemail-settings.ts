@@ -16,11 +16,13 @@ export interface VoicemailEmailSettings {
 }
 
 /**
- * The voicemail defaults a platform or an account sets for every user and
- * shared voicemail box beneath it. Retrieved without `dialstackAccount`, they
- * are the platform's for the key's mode; with it, that account's. A user or
- * box that sets its own value keeps it; otherwise the account's default
- * applies, else the platform's, else the DialStack default (`true` for every
+ * The voicemail defaults a platform, an organization or an account sets for
+ * every user and shared voicemail box beneath it. Retrieved with the platform's
+ * key alone, they are the platform's for the key's mode; with
+ * `dialstackOrganization` or `dialstackAccount`, that organization's or
+ * account's. A user or box that sets its own
+ * value keeps it; otherwise the account's default applies, else its
+ * organization's, else the platform's, else the DialStack default (`true` for every
  * setting but `delete_after_email`).
  */
 export interface VoicemailSettings {
