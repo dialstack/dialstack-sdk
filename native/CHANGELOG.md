@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 (`@dialstack/sdk-js`, `-react`, `-webrtc`, `-server`), which release together on
 their own line.
 
+## [0.9.0](https://github.com/dialstack/dialstack-sdk/compare/native-v0.8.0...native-v0.9.0) (2026-12-20)
+
+### Features
+
+- An attended transfer's caller and consult can be merged into a three-way
+  call. While merged, completing the transfer still works and leaves the two
+  talking, a split returns to the consult, and `cancelAttendedTransfer()` ends
+  the conference and hangs up the consult.
+
+### Bug Fixes
+
+- Splitting a merged call right after the merge holds the other call, instead
+  of leaving that party live behind the on-hold screen.
+
 ## [0.8.0](https://github.com/dialstack/dialstack-sdk/compare/native-v0.7.0...native-v0.8.0) (2026-12-14)
 
 ### Features
