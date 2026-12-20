@@ -5,6 +5,67 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.16.0](https://github.com/dialstack/dialstack-sdk/compare/v3.15.0...v3.16.0) (2026-12-18)
+
+### Features
+
+- **Organizations.** On the **server** SDK, `client.organizations` creates,
+  retrieves, updates, deletes and lists organizations: groups of accounts on
+  your platform that own their member accounts and are billed at their own
+  rates. `retrievePricing` and `updatePricing` read and change an
+  organization's agreed rates, and `retrieveEffectivePricing` returns what its
+  accounts are billed today, which is what to quote. `retrieveDeviceSettings`
+  and `updateDeviceSettings` manage the device settings its accounts inherit,
+  and `DeviceSettingsSource` gains `organization`. Accounts and webhook
+  endpoints carry an `organization` field, and `accounts.list` filters by it.
+  `accounts.update({ organization })` moves an account into or out of an
+  organization; once the account has signed its agreement, it only sets the
+  new `pending_organization` field until the account's owner completes the
+  transfer in the portal. `webhookEndpoints.create` and `list` take
+  `organization` for an organization's own endpoints, and `voicemailSettings`
+  takes a `dialstackOrganization` request option to read and change an
+  organization's voicemail defaults.
+- **server:** Call control: `calls.hold`, `calls.unhold`, `calls.hangup`,
+  `calls.transfer` and `calls.bridge` act on calls in progress, and
+  `calls.create` takes `related_call`.
+- **server:** `usageSummaries.list` reports metered live transcription usage
+  per account, product and time window.
+- **server:** Listeners take `transcript_keyterms`, words and phrases expected
+  on the call (such as names) so the transcript spells them right.
+- **server:** Live transcript finals carry `latency_ms`, and a failed
+  transcription can report `internal_error`, which replaces the deprecated
+  `metering_unavailable`.
+- **server:** A `transfer` action to a `sips:` URI, or to a `sip:` URI ending
+  in `;transport=tls`, encrypts its signaling and audio.
+- `AccountConfig.redaction_categories` chooses which categories of sensitive
+  information redaction covers. Unset or `null` means every category.
+- `TosVariant` gains `canada_hipaa`, the Canadian healthcare edition of the
+  Service Subscription Agreement. A Canadian account names `canada` or
+  `canada_hipaa`, and a US account `standard` or `hipaa`.
+- `CallBlockedReason` gains `busy_on_other_user_agent` (a user's calls all stay
+  on one desk phone or softphone session) and `user_live_call_limit` (the user
+  already had two live calls, neither on hold).
+- A `transfer` button takes an optional `destination` or `user` in its target:
+  one press then blind-transfers the active call there.
+- **react/softphone:** An attended transfer's caller and consult can be merged
+  into a three-way call. Once the consult answers, the transfer banner offers
+  Merge; while merged, Complete transfer still works and leaves the two
+  talking, Split returns to the consult, and `cancelAttendedTransfer()` ends
+  the conference and hangs up the consult.
+- **react:** `ScheduleHolidays` lists one country's holidays at a time, behind
+  a country picker that starts on the account's country, and a Federal
+  holidays switch turns all of that country's federal holidays on or off at
+  once.
+
+### Bug Fixes
+
+- The browser and server SDKs encode every ID they put in a request path, and
+  refuse an ID of `.` or `..`.
+- **react/softphone:** Splitting a merged call right after the merge holds the
+  other call, instead of leaving that party live behind the on-hold screen.
+- **react:** The Merge calls label stays on one line.
+- Canada's holidays are listed in calendar order.
+
 ## [3.15.0](https://github.com/dialstack/dialstack-sdk/compare/v3.14.0...v3.15.0) (2026-12-13)
 
 ### Features
