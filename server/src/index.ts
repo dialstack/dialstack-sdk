@@ -1313,12 +1313,12 @@ export interface Sentiment {
 // Call log types
 
 /** Which leg of the call a set of quality metrics describes. */
-export type QualityMetricLegType = 'pstn' | 'endpoint';
+export type QualityMetricLegType = 'pstn' | 'endpoint' | 'webrtc';
 
 /** RTP quality metrics for a single call leg. */
 export interface QualityMetricLeg {
   leg: QualityMetricLegType;
-  /** The endpoint id for endpoint legs; null for PSTN legs. */
+  /** Set only for `endpoint` legs; null for PSTN and WebRTC legs. */
   endpoint?: string | null;
   jitter_ms?: number | null;
   jitter_min_ms?: number | null;

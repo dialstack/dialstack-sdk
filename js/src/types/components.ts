@@ -545,10 +545,10 @@ export type CallLogRowRenderer = (call: CallLog) => string;
 // ============================================================================
 
 /**
- * RTP quality metrics for a single call leg (PSTN or endpoint)
+ * RTP quality metrics for a single call leg (PSTN, device or WebRTC)
  */
 export interface QualityMetricLeg {
-  leg: 'pstn' | 'endpoint';
+  leg: 'pstn' | 'endpoint' | 'webrtc';
   endpoint?: string | null;
   /** @deprecated Use `endpoint`. Retained for backwards compatibility. */
   endpoint_id?: string | null;
