@@ -1,4 +1,4 @@
-// The suite runs as CommonJS, and yoga-layout ships only ES modules, so jest
+// The suite runs as CommonJS, and yoga-layout and react-native-web ship only ES modules, so jest
 // compiles them here. It uses this package's Babel rather than babel-jest,
 // which loads whichever @babel/core sits at the workspace root.
 import { transformSync, version as babelVersion } from '@babel/core';
@@ -8,7 +8,7 @@ import { version as nodeVersion } from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Jest's default key misses this file and the Babel it runs, so an edit to
-// either would keep serving the old compiled Yoga until --clearCache.
+// either would keep serving the old compiled modules until --clearCache.
 const self = readFileSync(fileURLToPath(import.meta.url));
 
 export default {

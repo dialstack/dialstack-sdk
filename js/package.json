@@ -73,7 +73,7 @@
     "prepublishOnly": "npm run clean && npm run build"
   },
   "dependencies": {
-    "libphonenumber-js": "^1.13.18"
+    "libphonenumber-js": "^1.13.19"
   },
   "devDependencies": {
     "country-region-data": "^4.1.0",

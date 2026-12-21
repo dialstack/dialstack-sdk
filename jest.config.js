@@ -25,11 +25,12 @@ export default {
         },
       },
     ],
-    // Yoga's own build, the engine React Native lays out with, for the native
-    // layout tests. It ships only ES modules.
-    '/node_modules/yoga-layout/.+\\.js$': '<rootDir>/native/jest/esm-to-cjs.mjs',
+    // Yoga's own build, the engine React Native lays out with, and
+    // react-native-web, which the native tests render through. Both ship only
+    // ES modules.
+    '/node_modules/(yoga-layout|react-native-web)/.+\\.js$': '<rootDir>/native/jest/esm-to-cjs.mjs',
   },
-  transformIgnorePatterns: ['/node_modules/(?!yoga-layout/)'],
+  transformIgnorePatterns: ['/node_modules/(?!(yoga-layout|react-native-web)/)'],
   extensionsToTreatAsEsm: ['.ts', '.tsx'],
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
