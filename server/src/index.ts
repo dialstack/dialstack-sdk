@@ -2393,17 +2393,21 @@ export type {
 export type UsageProduct = 'live_transcription' | (string & {});
 
 /**
- * One account's usage of one product (and model) in one time window, priced
- * at the platform's buy rate. An estimate: the bill is authoritative.
+ * One product's usage in one time window, priced at the platform's buy rate:
+ * one account's or all of them, one price line's or all of them, as
+ * `group_by` asks. An estimate: the bill is authoritative.
  */
 export interface UsageSummary {
   object: 'usage_summary';
-  account: string;
+  /** Null unless `group_by` includes `account`. */
+  account: string | null;
   /** Whether the account is live (`true`) or in test mode (`false`). */
   livemode: boolean;
   product: UsageProduct;
-  /** The model, for a product metered per model (`live_transcription`); null otherwise. */
-  model: string | null;
+  /** The ID of the price line the usage was charged on; null unless `group_by` includes `price`, and for a line not in the price list. */
+  price: string | null;
+  /** The `lookup_key` of the price line the usage was charged on; null unless `group_by` includes `price`. */
+  lookup_key: string | null;
   /** Start of the window, inclusive. */
   start_time: string;
   /** End of the window, exclusive. */
@@ -2411,9 +2415,9 @@ export interface UsageSummary {
   /** Minutes, as a decimal string. */
   quantity: string;
   unit: 'minute';
-  /** The buy rate per `unit`, in cents, as a decimal string. Null for a model without a catalog rate. */
+  /** The buy rate per `unit`, in cents, as a decimal string. Null unless `group_by` includes `price`, and for a line without a published rate. */
   rate_decimal: string | null;
-  /** In cents, rounded half up. Null when `rate_decimal` is. */
+  /** In cents, rounded half up; a total adds each line at its own rate. Null when a line in it has no published rate. */
   amount: number | null;
   /** In cents before rounding: add these, not `amount`, to total summaries. */
   amount_decimal: string | null;
@@ -2428,6 +2432,87 @@ export interface UsageSummaryListParams {
   /** UTC days or hours; one summary per range (split at month starts) when omitted. */
   granularity?: 'hour' | 'day';
   product?: UsageProduct[];
+  /** Split each summary by account, by price line, or both; totals per product when omitted. */
+  group_by?: UsageSummaryGroupBy[];
+  limit?: number;
+  page?: string;
+}
+
+/** What a usage summary can be split by, beyond product and time window. */
+export type UsageSummaryGroupBy = 'account' | 'price';
+
+/** A priced option of a transcription model, such as redaction. */
+export interface TranscriptionModelOption {
+  id: string;
+  /** The ID of the option's line in the price list. */
+  price: string;
+}
+
+/**
+ * A live transcription model a listener can ask for and what restricts its
+ * use. What it costs is its line in `prices`.
+ */
+export interface TranscriptionModel {
+  object: 'transcription_model';
+  /** The model, as a listener names it in `transcript_model`. */
+  id: string;
+  /** The ID of the model's line in the price list. */
+  price: string;
+  /** Whether an account on a HIPAA agreement can use the model. */
+  hipaa_eligible: boolean;
+  /** Priced options; none is offered yet. */
+  options: TranscriptionModelOption[];
+}
+
+/** A price posted for a later month. */
+export interface PriceScheduledChange {
+  /** The price per `unit`, in cents, as a decimal string. */
+  rate_decimal: string;
+  /** The first of the month it applies from. */
+  effective_from: string;
+  /** When it was posted. */
+  posted_at: string;
+}
+
+/**
+ * One line of the price list: something billed by use, its price now and the
+ * changes posted for it. Billed to the platform only. A line keeps its ID when
+ * its price changes.
+ */
+export interface Price {
+  object: 'price';
+  id: string;
+  /** The product, a dot, and the product's name for the line (`live_transcription.assemblyai/3.7-realtime`). */
+  lookup_key: string;
+  product: UsageProduct;
+  /** The line, in words. */
+  description: string;
+  /** What the line is, in the product's terms: a live transcription line has `model`. */
+  attributes: Record<string, string>;
+  unit: 'minute';
+  currency: 'usd';
+  /** The price per `unit` in effect now, in cents, as a decimal string; null before the first starts. */
+  rate_decimal: string | null;
+  /** The first of the month the price in effect applies from; null with `rate_decimal`. */
+  effective_from: string | null;
+  /** Prices posted for later months, soonest first. */
+  scheduled_changes: PriceScheduledChange[];
+  /** `retiring` while a posted retirement is ahead, `retired` once it has passed. */
+  status: 'active' | 'retiring' | 'retired';
+  /** When the line stops being offered; null when it isn't retiring. */
+  retires_at: string | null;
+  /** When the retirement was posted; null when it isn't retiring. */
+  retirement_posted_at: string | null;
+}
+
+export interface PriceListParams {
+  product?: UsageProduct;
+  status?: Price['status'];
+  limit?: number;
+  page?: string;
+}
+
+export interface TranscriptionModelListParams {
   limit?: number;
   page?: string;
 }
@@ -5333,8 +5418,8 @@ export class DialStack {
   };
 
   /**
-   * The platform's metered usage by when it happened, per account, product
-   * and window. A live key covers the live accounts, a test key the
+   * The platform's metered usage by when it happened, per product and window,
+   * split by account or price line with `group_by`. A live key covers the live accounts, a test key the
    * test-mode ones; `dialstackAccount` narrows it to one account.
    */
   usageSummaries = {
@@ -5347,11 +5432,62 @@ export class DialStack {
       queryParams.set('end_time', params.end_time);
       if (params.granularity) queryParams.set('granularity', params.granularity);
       for (const product of params.product ?? []) queryParams.append('product[]', product);
+      for (const group of params.group_by ?? []) queryParams.append('group_by[]', group);
       if (params.limit !== undefined) queryParams.set('limit', String(params.limit));
       if (params.page) queryParams.set('page', params.page);
       const path = `/v1/usage_summaries?${queryParams.toString()}`;
 
       const fetchPage = (url: string): Promise<ListResponse<UsageSummary>> => {
+        return this._request('GET', url, undefined, options);
+      };
+
+      return createPaginatedList(this._request('GET', path, undefined, options), fetchPage);
+    },
+  };
+
+  /**
+   * The Rate Table: the live transcription models a listener can ask for,
+   * their prices, HIPAA eligibility and retirement. The same for every
+   * platform.
+   */
+  /**
+   * The Rate Table: everything the platform is billed for by use, one line per
+   * thing used, with its price now and the changes posted for it.
+   */
+  prices = {
+    list: (params?: PriceListParams, options?: RequestOptions): PaginatedList<Price> => {
+      const queryParams = new URLSearchParams();
+      if (params?.product) queryParams.set('product', params.product);
+      if (params?.status) queryParams.set('status', params.status);
+      if (params?.limit !== undefined) queryParams.set('limit', String(params.limit));
+      if (params?.page) queryParams.set('page', params.page);
+      const query = queryParams.toString();
+      const path = query ? `/v1/prices?${query}` : '/v1/prices';
+
+      const fetchPage = (url: string): Promise<ListResponse<Price>> => {
+        return this._request('GET', url, undefined, options);
+      };
+
+      return createPaginatedList(this._request('GET', path, undefined, options), fetchPage);
+    },
+
+    retrieve: (priceId: string, options?: RequestOptions): Promise<Price> => {
+      return this._request('GET', apiPath`/v1/prices/${priceId}`, undefined, options);
+    },
+  };
+
+  transcriptionModels = {
+    list: (
+      params?: TranscriptionModelListParams,
+      options?: RequestOptions
+    ): PaginatedList<TranscriptionModel> => {
+      const queryParams = new URLSearchParams();
+      if (params?.limit !== undefined) queryParams.set('limit', String(params.limit));
+      if (params?.page) queryParams.set('page', params.page);
+      const query = queryParams.toString();
+      const path = query ? `/v1/transcription_models?${query}` : '/v1/transcription_models';
+
+      const fetchPage = (url: string): Promise<ListResponse<TranscriptionModel>> => {
         return this._request('GET', url, undefined, options);
       };
 

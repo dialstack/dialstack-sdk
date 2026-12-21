@@ -25,7 +25,8 @@ const summary = (day: string) => ({
   account: 'acct_1',
   livemode: true,
   product: 'live_transcription',
-  model: 'assemblyai/3.7-realtime',
+  price: 'price_01h2xcejqtf2nbrexx3vqjhp41',
+  lookup_key: 'live_transcription.assemblyai/3.7-realtime',
   start_time: `${day}T00:00:00Z`,
   end_time: `${day}T00:00:00Z`,
   quantity: '3',
@@ -52,6 +53,7 @@ describe('usageSummaries.list', () => {
       end_time: '2026-12-02T00:00:00Z',
       granularity: 'day',
       product: ['live_transcription'],
+      group_by: ['account', 'price'],
       limit: 50,
     });
 
@@ -62,6 +64,7 @@ describe('usageSummaries.list', () => {
     expect(url.searchParams.get('end_time')).toBe('2026-12-02T00:00:00Z');
     expect(url.searchParams.get('granularity')).toBe('day');
     expect(url.searchParams.getAll('product[]')).toEqual(['live_transcription']);
+    expect(url.searchParams.getAll('group_by[]')).toEqual(['account', 'price']);
     expect(url.searchParams.get('limit')).toBe('50');
   });
 
