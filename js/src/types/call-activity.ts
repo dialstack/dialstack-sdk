@@ -60,7 +60,8 @@ export interface VoicemailItem {
   from_number: string | null;
   from_name: string | null;
   duration_seconds: number;
-  audio_url: string;
+  /** Null when the voicemail's content is withheld from the caller. */
+  audio_url: string | null;
   is_read: boolean;
   created_at: string;
   summary?: string | null;

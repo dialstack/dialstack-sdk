@@ -16,7 +16,7 @@ interface Fixture {
   created_at: string;
   duration_seconds: number;
   is_read: boolean;
-  audio_url: string;
+  audio_url: string | null;
 }
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
@@ -178,6 +178,19 @@ describe('Voicemails as a card', () => {
     expect(el.shadowRoot.querySelector('[data-transcript-for="a"]')?.textContent?.trim()).toBe(
       'hello'
     );
+  });
+
+  it('offers no playback or transcript when the content is withheld', async () => {
+    const { instance, mock } = makeInstance([[{ ...vm('a', 1), audio_url: null }]]);
+    const play = jest.spyOn(window.HTMLMediaElement.prototype, 'play');
+    const el = await mountCard(instance);
+    const button = el.shadowRoot.querySelector<HTMLButtonElement>('[data-action="play"]');
+    expect(button?.disabled).toBe(true);
+    button?.click();
+    await flush();
+    expect(play).not.toHaveBeenCalled();
+    expect(el.shadowRoot.querySelector('[data-action="toggle-transcript"]')).toBeNull();
+    expect(mock.voicemails.retrieveTranscript).not.toHaveBeenCalled();
   });
 
   it('offers no call back without a user to call from', async () => {

@@ -25,13 +25,16 @@ describe('<Voicemails> list transcript', () => {
     document.body.innerHTML = '';
   });
 
-  async function openWithTranscript(text: string): Promise<VoicemailsEl> {
+  async function openWithTranscript(
+    text: string,
+    voicemail: { audio_url: string | null } = VOICEMAIL
+  ): Promise<{ el: VoicemailsEl; instance: DialStackInstanceImpl }> {
     const instance = {
       getAppearance: () => undefined,
       fetchApi: jest.fn(async () => ({
         ok: true,
         status: 200,
-        json: async () => ({ object: 'list', data: [VOICEMAIL], next_page_url: null }),
+        json: async () => ({ object: 'list', data: [voicemail], next_page_url: null }),
         text: async () => '',
       })),
       voicemails: {
@@ -50,11 +53,20 @@ describe('<Voicemails> list transcript', () => {
 
     el.shadowRoot.querySelector<HTMLElement>('[data-id]')!.click();
     for (let i = 0; i < 3; i++) await flush();
-    return el;
+    return { el, instance };
   }
 
+  it('asks for no transcript, and draws none, when the content is withheld', async () => {
+    const { el, instance } = await openWithTranscript('secret', { ...VOICEMAIL, audio_url: null });
+    expect(instance.voicemails.retrieveTranscript).not.toHaveBeenCalled();
+    expect(el.shadowRoot.querySelector('.transcript-section')).toBeNull();
+    expect(el.shadowRoot.querySelector<HTMLButtonElement>('[data-action="play"]')?.disabled).toBe(
+      true
+    );
+  });
+
   it('shows the transcript in the opened message once it arrives', async () => {
-    const el = await openWithTranscript('Please call me back.');
+    const { el } = await openWithTranscript('Please call me back.');
     expect(el.shadowRoot.querySelector('.transcript-section .transcript-text')?.textContent).toBe(
       'Please call me back.'
     );
@@ -62,7 +74,7 @@ describe('<Voicemails> list transcript', () => {
 
   // A transcript is what a caller said: it is text, never markup.
   it('shows a transcript as text', async () => {
-    const el = await openWithTranscript('<img src=x onerror="alert(1)">');
+    const { el } = await openWithTranscript('<img src=x onerror="alert(1)">');
     const text = el.shadowRoot.querySelector('.transcript-section .transcript-text');
     expect(text?.textContent).toBe('<img src=x onerror="alert(1)">');
     expect(text?.querySelector('img')).toBeNull();

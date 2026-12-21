@@ -51,7 +51,8 @@ interface Voicemail {
   created_at: string;
   duration_seconds: number;
   is_read: boolean;
-  audio_url: string;
+  /** Null when the voicemail's content is withheld from this session. */
+  audio_url: string | null;
   /** The mailbox: a user id or a shared voicemail box id */
   owner?: string;
   format?: string;
@@ -540,6 +541,8 @@ export class VoicemailsComponent extends BaseComponent {
   private async fetchTranscript(voicemailId: string): Promise<void> {
     if (!this.instance || this.mailbox === undefined || this.loadingTranscript.has(voicemailId))
       return;
+    // A withheld voicemail's transcript is withheld too: asking only gets a 403.
+    if (!this.voicemails.find((v) => v.id === voicemailId)?.audio_url) return;
 
     this.loadingTranscript.add(voicemailId);
     this.updateTranscriptUI();
@@ -655,7 +658,7 @@ export class VoicemailsComponent extends BaseComponent {
    */
   private togglePlayPause(voicemailId: string): void {
     const vm = this.voicemails.find((v) => v.id === voicemailId);
-    if (!vm) return;
+    if (!vm?.audio_url) return;
 
     let audio = this.playingId === voicemailId ? this.audioElement : null;
     if (!audio) {
@@ -1766,7 +1769,10 @@ export class VoicemailsComponent extends BaseComponent {
       this.displayOptions.showMailbox && vm.owner
         ? this.mailboxNames.get(vm.owner) || this.t('voicemails.unknownMailbox')
         : '';
-    const transcriptOpen = this.openTranscripts.has(vm.id);
+    // The API nulls the audio when it withholds the voicemail's content, and the
+    // transcript with it.
+    const withheld = !vm.audio_url;
+    const transcriptOpen = !withheld && this.openTranscripts.has(vm.id);
     const transcriptLabel = this.t(
       transcriptOpen ? 'voicemails.hideTranscript' : 'voicemails.showTranscript'
     );
@@ -1790,7 +1796,7 @@ export class VoicemailsComponent extends BaseComponent {
         ${mailbox ? `<p class="card-row-meta" part="mailbox">${this.escapeHtml(mailbox)}</p>` : ''}
         ${vm.summary ? `<p class="card-row-summary" part="summary-text">${this.escapeHtml(vm.summary)}</p>` : ''}
         <div class="card-row-controls ${this.classes.player || ''}" part="controls-row" data-player="${id}">
-          <button type="button" class="play-btn" part="play-button" data-action="play" data-id="${id}" aria-label="${this.escapeHtml(playLabel)}" title="${this.escapeHtml(playLabel)}">${this.getIcon(playing ? 'pause' : 'play')}</button>
+          <button type="button" class="play-btn" part="play-button" data-action="play" data-id="${id}" aria-label="${this.escapeHtml(playLabel)}" title="${this.escapeHtml(playLabel)}"${withheld ? ' disabled' : ''}>${this.getIcon(playing ? 'pause' : 'play')}</button>
           ${
             this.displayOptions.showProgressBar
               ? `<div class="progress-row ${this.behaviorOptions.allowSeeking ? '' : 'no-seek'}" part="progress-row" role="slider" aria-label="${this.t('voicemails.progress')}" aria-valuemin="0" aria-valuemax="${Math.round(length)}" aria-valuenow="${Math.round(at)}">
@@ -1800,7 +1806,7 @@ export class VoicemailsComponent extends BaseComponent {
           }
           <span class="time-remaining" part="time-remaining">${loaded ? `-${this.formatTime(length - at)}` : this.formatTime(length)}</span>
           ${
-            this.displayOptions.showTranscription
+            this.displayOptions.showTranscription && !withheld
               ? `<button type="button" class="icon-button" part="transcript-button" data-action="toggle-transcript" data-id="${id}" aria-expanded="${transcriptOpen}" aria-label="${this.escapeHtml(transcriptLabel)}" title="${this.escapeHtml(transcriptLabel)}">${TRANSCRIPT_ICON}</button>`
               : ''
           }
@@ -2029,6 +2035,7 @@ export class VoicemailsComponent extends BaseComponent {
     const callerName = this.escapeHtml(vm.from_name || 'Unknown');
     const phoneFormatted = this.escapeHtml(this.formatPhoneNumber(vm.from_number));
     const isCurrentlyPlaying = this.isPlaying && this.playingId === vm.id;
+    const withheld = !vm.audio_url;
     const isLoaded = this.playingId === vm.id;
     const at = isLoaded ? this.currentTime : 0;
     const length = isLoaded ? this.duration : 0;
@@ -2072,7 +2079,8 @@ export class VoicemailsComponent extends BaseComponent {
           <button class="play-btn" part="play-button"
                   data-action="play"
                   data-id="${vm.id}"
-                  aria-label="${isCurrentlyPlaying ? this.t('common.pause') : this.t('common.play')}">
+                  aria-label="${isCurrentlyPlaying ? this.t('common.pause') : this.t('common.play')}"
+                  ${withheld ? 'disabled' : ''}>
             ${isCurrentlyPlaying ? this.getIcon('pause') : this.getIcon('play')}
           </button>
           <div class="action-buttons ${this.classes.actions || ''}" part="action-buttons">
@@ -2120,7 +2128,7 @@ export class VoicemailsComponent extends BaseComponent {
 
         <!-- Row 6: Summary + Transcript in unified container -->
         ${
-          vm.summary || vm.sentiment || this.displayOptions.showTranscription
+          vm.summary || vm.sentiment || (this.displayOptions.showTranscription && !withheld)
             ? `
         <div class="transcription-container" part="transcription-container">
           ${
@@ -2146,7 +2154,7 @@ export class VoicemailsComponent extends BaseComponent {
               : ''
           }
           ${
-            this.displayOptions.showTranscription
+            this.displayOptions.showTranscription && !withheld
               ? `
           <div class="transcript-section" part="transcript-section" data-transcript-for="${this.escapeHtml(vm.id)}">
             ${this.renderTranscriptContent(vm.id)}

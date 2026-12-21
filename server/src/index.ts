@@ -2022,7 +2022,8 @@ export interface Voicemail {
   duration_seconds: number;
   /** Audio format, e.g. `mp3`. */
   format: string;
-  audio_url: string;
+  /** Null when the voicemail's content is withheld from the caller. */
+  audio_url: string | null;
   is_read: boolean;
   created_at: string;
   read_at: string | null;
