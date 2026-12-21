@@ -1900,6 +1900,13 @@ export interface CallTransferParams {
   caller_id?: CallerIdChoice;
   /** The account's phone number to show. Required when `caller_id` is `did`. */
   caller_id_did?: string;
+  /**
+   * Keypad digits to send once an E.164 `to` answers, before the transferred
+   * party is connected: typically an extension at another phone system. `0`-`9`,
+   * `*`, `#` and `A`-`D`; `w` pauses half a second and `W` one second (e.g.
+   * `'wwww98264'`). At most 64 characters.
+   */
+  send_digits_on_answer?: string;
   metadata?: Record<string, string>;
 }
 
@@ -4292,6 +4299,13 @@ export interface TransferAction {
   caller_id?: CallerIdChoice;
   /** ID of the account phone number to present. Required when `caller_id` is `did`. */
   caller_id_did?: string;
+  /**
+   * Keypad digits to send once an E.164 `target` answers, before the caller is
+   * connected: typically an extension at another phone system. `0`-`9`, `*`,
+   * `#` and `A`-`D`; `w` pauses half a second and `W` one second (e.g.
+   * `'wwww98264'`). At most 64 characters. The caller hears ringing meanwhile.
+   */
+  send_digits_on_answer?: string;
 }
 
 /** Ends the call immediately; no later actions run. */
