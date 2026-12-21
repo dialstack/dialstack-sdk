@@ -429,6 +429,11 @@ export interface AccountConfig {
    * Defaults to `false`.
    */
   diagnostic_logs_for_new_devices?: boolean;
+  /**
+   * Whether inbound calls whose caller ID is not a phone number (such as
+   * `Anonymous`) are declined without ringing anyone. Defaults to `false`.
+   */
+  block_anonymous_calls?: boolean;
 }
 
 export interface BillingAddress {
@@ -1367,6 +1372,9 @@ export type CallStatus = 'completed' | 'no-answer' | 'busy' | 'failed' | 'voicem
  * Why a call was refused before it rang.
  *
  * - `blocklist`: the caller is on the account's blocked numbers.
+ * - `anonymous_caller`: the caller's ID was not a phone number (for example
+ *   `Anonymous`), and the account blocks anonymous callers
+ *   (`block_anonymous_calls`).
  * - `invalid_caller_id`: a call to a toll-free number with a missing or
  *   invalid caller ID.
  * - `caller_limit`: one calling number had too many calls up at once, or
@@ -1385,6 +1393,7 @@ export type CallStatus = 'completed' | 'no-answer' | 'busy' | 'failed' | 'voicem
  */
 export type CallBlockedReason =
   | 'blocklist'
+  | 'anonymous_caller'
   | 'invalid_caller_id'
   | 'caller_limit'
   | 'call_cap'

@@ -181,6 +181,11 @@ export interface AccountConfig {
    */
   diagnostic_logs_for_new_devices?: boolean;
   /**
+   * Whether inbound calls whose caller ID is not a phone number (such as
+   * `Anonymous`) are declined without ringing anyone. Defaults to `false`.
+   */
+  block_anonymous_calls?: boolean;
+  /**
    * Limits on inbound calls to the account's toll-free numbers. Sending an
    * object replaces all four limits: a field left out takes its default.
    */
