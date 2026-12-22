@@ -85,9 +85,7 @@ describe('SsaAcceptanceGate', () => {
   // is not the customer's price. Showing "$0.00" would state a price nobody
   // agreed to and imply the line is free.
   it('shows no figure for a rate that was never agreed, rather than $0.00', () => {
-    renderGate({
-      effectivePricing: { ...mockEffectivePricing, per_voiceai_location_rate: 0 },
-    });
+    renderGate({ tos: { managed_voiceai_rate: 0 } });
     expect(screen.getByText(/\$15\.00/)).toBeInTheDocument();
     expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
     // Still acceptable: an account not using VoiceAI has no VoiceAI rate.
@@ -106,7 +104,11 @@ describe('SsaAcceptanceGate', () => {
     const { instance, onAccepted } = renderGate();
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: ssa.accept }));
-    await waitFor(() => expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version));
+    await waitFor(() =>
+      expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version, {
+        managed_voiceai_rate: mockTos.managed_voiceai_rate,
+      })
+    );
     await waitFor(() => expect(onAccepted).toHaveBeenCalled());
   });
 
@@ -161,6 +163,7 @@ describe('SsaAcceptanceGate', () => {
       ...(mockTos as Tos),
       version: '1-final',
       content: 'Updated terms.',
+      managed_voiceai_rate: 7500,
     };
     const accept = jest
       .fn()
@@ -179,10 +182,14 @@ describe('SsaAcceptanceGate', () => {
     await waitFor(() => expect(screen.getByText('Updated terms.')).toBeInTheDocument());
     expect(onAccepted).not.toHaveBeenCalled();
 
-    // Re-affirm and accept the refreshed version.
+    expect(screen.getByText(/\$75\.00/)).toBeInTheDocument();
+
+    // Re-affirm and accept the refreshed version, at the price now shown.
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: ssa.accept }));
-    await waitFor(() => expect(acceptFn(instance)).toHaveBeenLastCalledWith('1-final'));
+    await waitFor(() =>
+      expect(acceptFn(instance)).toHaveBeenLastCalledWith('1-final', { managed_voiceai_rate: 7500 })
+    );
     await waitFor(() => expect(onAccepted).toHaveBeenCalled());
   });
 
@@ -272,23 +279,29 @@ describe('SsaGateLoadError', () => {
 // Managed VoiceAI on the acceptance screen
 // ============================================================================
 //
-// The rates card hides the Managed VoiceAI row when the account can neither
-// create an agent nor already have one. This screen deliberately does not: it
-// presents Schedule 1, which covers the rate whether or not the account uses it.
+// The line is there when the agreement offers Managed VoiceAI, at the price the
+// acceptance records. The effective rates leave it out until that price is
+// accepted, so the screen does not read it from them.
 describe('SsaAcceptanceGate — Managed VoiceAI rate', () => {
-  it('lists the Managed VoiceAI line when the account is charged for it', () => {
-    renderGate();
-    expect(screen.getByText(defaultLocale.accountOnboarding.ssa.perAiLocation)).toBeInTheDocument();
-  });
-
-  it('still lists the line when the account cannot incur the fee', () => {
-    // /effective-pricing omits the leg for such an account and the rates cards
-    // drop the row, but this screen presents Schedule 1 in full and shows a dash.
+  it('lists the Managed VoiceAI line at the offered price', () => {
     const withoutVoiceAi = { ...mockEffectivePricing } as Record<string, unknown>;
     delete withoutVoiceAi.per_voiceai_location_rate;
-    renderGate({ effectivePricing: withoutVoiceAi as typeof mockEffectivePricing });
+    renderGate({
+      tos: { managed_voiceai_rate: 7500 },
+      effectivePricing: withoutVoiceAi as typeof mockEffectivePricing,
+    });
     expect(screen.getByText(defaultLocale.accountOnboarding.ssa.perAiLocation)).toBeInTheDocument();
-    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
+    expect(screen.getByText(/\$75\.00/)).toBeInTheDocument();
+  });
+
+  it('leaves the line out when the agreement offers no Managed VoiceAI price', async () => {
+    const { instance } = renderGate({ tos: { managed_voiceai_rate: undefined } });
+    expect(
+      screen.queryByText(defaultLocale.accountOnboarding.ssa.perAiLocation)
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: ssa.accept }));
+    await waitFor(() => expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version, {}));
   });
 
   it('names the rate with the same wording as the rates card', () => {
@@ -301,9 +314,7 @@ describe('SsaAcceptanceGate — Managed VoiceAI rate', () => {
     // 0 is how an unset rate is stored, and the billing run falls back to a
     // catalog default that is not the customer's agreed price. A consent screen
     // must not show a price nobody agreed to, nor imply the line is free.
-    renderGate({
-      effectivePricing: { ...mockEffectivePricing, per_voiceai_location_rate: 0 },
-    });
+    renderGate({ tos: { managed_voiceai_rate: 0 } });
     expect(screen.getByText(defaultLocale.accountOnboarding.ssa.perAiLocation)).toBeInTheDocument();
     expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
   });
@@ -392,6 +403,7 @@ describe('SsaAcceptanceGate — acknowledgments', () => {
     await waitFor(() =>
       expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version, {
         acknowledgments: ['emergency_limitations', 'english_version'],
+        managed_voiceai_rate: mockTos.managed_voiceai_rate,
       })
     );
     await waitFor(() => expect(onAccepted).toHaveBeenCalled());
@@ -407,6 +419,7 @@ describe('SsaAcceptanceGate — acknowledgments', () => {
     await waitFor(() =>
       expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version, {
         acknowledgments: ['emergency_limitations'],
+        managed_voiceai_rate: mockTos.managed_voiceai_rate,
       })
     );
   });

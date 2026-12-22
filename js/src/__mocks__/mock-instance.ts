@@ -240,6 +240,7 @@ export function createMockInstance(
       '<p>911 on internet phone service has real limitations.</p>',
     // Distinct from every rate, so a story can tell the figures apart.
     service_setup_fee: 1200,
+    managed_voiceai_rate: 5000,
     acceptance: {
       accepted_at: '2025-01-01T00:00:00Z',
       pricing: mockTosPricing,

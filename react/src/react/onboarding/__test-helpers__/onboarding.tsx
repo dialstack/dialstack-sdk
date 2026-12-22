@@ -64,6 +64,9 @@ export const mockTos = {
     '<p>911 on internet phone service has real limitations.</p>',
   acceptance: null,
   service_setup_fee: 1200,
+  // The rate in force, as the effective rates report it: the agreement offers
+  // Managed VoiceAI.
+  managed_voiceai_rate: 5000,
   // The agreed schedule holds a figure deliberately different from what is
   // billed. Both are plain rates of the same type, so a surface that quotes the
   // wrong one still renders a plausible price and passes every assertion — this

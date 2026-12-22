@@ -200,8 +200,6 @@ function formatRate(
   locale: string,
   currency: AccountCurrency
 ): string | null {
-  // Undefined too: `/effective-pricing` omits a leg the account cannot incur.
-  // The acceptance screen still lists every Schedule 1 line, showing a dash.
   if (cents == null || cents <= 0) return null;
   return formatMoney(cents, locale, currency);
 }
@@ -218,11 +216,16 @@ const PricingSummary: React.FC<{
   pricing: EffectivePricing;
   /** From the agreement resource: the agreement points to it for the amount. */
   setupFee: number;
+  /**
+   * From the agreement resource: the Managed VoiceAI price accepting records, or
+   * undefined when the agreement presents none, and the line is left out.
+   */
+  voiceAiRate: number | undefined;
   locale: Locale;
   formatting?: FormattingOptions;
   /** A Canadian account shows its cost-recovery fees beside the rates. */
   canadian: boolean;
-}> = ({ pricing, setupFee, locale, formatting, canadian }) => {
+}> = ({ pricing, setupFee, voiceAiRate, locale, formatting, canadian }) => {
   const ssa = locale.accountOnboarding.ssa;
   // Amounts follow the viewer's own convention unless the host sets a locale.
   const numberLocale = formatting?.dateLocale ?? defaultMoneyLocale();
@@ -266,11 +269,12 @@ const PricingSummary: React.FC<{
         ? withFee(pricing.per_did_rate, fees.emergency_per_number, ssa.emergencyFeeCanada)
         : { amount: rate(pricing.per_did_rate) },
     },
-    {
-      label: ssa.perAiLocation,
-      value: { amount: rate(pricing.per_voiceai_location_rate) },
-    },
   ];
+  // Not from the effective rates: they leave the line out until the price has
+  // been accepted, and this is where it is accepted.
+  if (voiceAiRate !== undefined) {
+    monthly.push({ label: ssa.perAiLocation, value: { amount: rate(voiceAiRate) } });
+  }
   return (
     <div className="card">
       <div className="ssa-pricing-title">{ssa.pricingTitle}</div>
@@ -409,15 +413,17 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
     try {
       // The agreement variant is resolved server-side from the platform; the
       // client only echoes back the version it rendered so the server can reject
-      // acceptance of stale text (409), and the checkboxes ticked, which the
-      // server records and requires on agreements that need them.
-      if (currentTos.acknowledgments) {
-        await dialstack.account.tos.accept(currentTos.version, {
+      // acceptance of stale text (409), the checkboxes ticked, which the
+      // server records and requires on agreements that need them, and the
+      // Managed VoiceAI price shown, which is accepted only when named.
+      await dialstack.account.tos.accept(currentTos.version, {
+        ...(currentTos.acknowledgments && {
           acknowledgments: currentTos.acknowledgments.map((ack) => ack.type),
-        });
-      } else {
-        await dialstack.account.tos.accept(currentTos.version);
-      }
+        }),
+        ...(currentTos.managed_voiceai_rate !== undefined && {
+          managed_voiceai_rate: currentTos.managed_voiceai_rate,
+        }),
+      });
       onAccepted();
     } catch (err) {
       if (isApiError(err) && err.status === 409) {
@@ -473,7 +479,8 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
           {effectivePricing && !pricingMissing && (
             <PricingSummary
               pricing={effectivePricing}
-              setupFee={tos.service_setup_fee}
+              setupFee={currentTos.service_setup_fee}
+              voiceAiRate={currentTos.managed_voiceai_rate}
               canadian={country === 'CA'}
               locale={locale}
               formatting={formatting}

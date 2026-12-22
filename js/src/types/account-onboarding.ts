@@ -191,9 +191,10 @@ export interface AccountConfig {
    */
   toll_free_limits?: TollFreeLimits | null;
   /**
-   * Account-level override for whether the managed AI agent is offered when
-   * creating a voice app. Tri-state: null/undefined inherits the platform
-   * default, `true` shows it, `false` hides it.
+   * Account-level override for whether Managed VoiceAI is offered to the
+   * account. Tri-state: null/undefined inherits the platform default, `true`
+   * offers it, `false` doesn't. A live account also needs the Managed VoiceAI
+   * price accepted.
    */
   default_agent_visible?: boolean | null;
   /**
@@ -397,7 +398,8 @@ export interface EffectivePricing {
   per_did_rate: number;
   /**
    * Absent when the account can neither create a Managed VoiceAI agent nor
-   * already has one: a fee it cannot incur is not an effective rate. Absence and
+   * already has one, including an account that hasn't accepted the Managed
+   * VoiceAI price: a fee it cannot incur is not an effective rate. Absence and
    * `0` differ — `0` is a billable line with no agreed price, absence is a line
    * that does not apply. Render only the legs present.
    */
@@ -476,6 +478,12 @@ export interface Tos {
    * points to this amount rather than stating one, so show it with the agreement.
    */
   service_setup_fee: number;
+  /**
+   * The Managed VoiceAI price per location, per month, in cents, that accepting
+   * the agreement now agrees to. Absent when the agreement presents no Managed
+   * VoiceAI price for the account: show no Managed VoiceAI line then.
+   */
+  managed_voiceai_rate?: number;
   /** Present only when expanded; `null` when the account's pricing is incomplete. */
   pricing?: AccountPricing | null;
 }

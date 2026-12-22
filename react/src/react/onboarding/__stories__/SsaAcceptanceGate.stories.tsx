@@ -38,6 +38,7 @@ const SSA_TOS: Tos = {
     '<p>911 on internet phone service has real limitations.</p>',
   acceptance: null,
   service_setup_fee: 1200,
+  managed_voiceai_rate: 5000,
   pricing: SSA_PRICING,
 };
 

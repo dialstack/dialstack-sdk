@@ -2176,7 +2176,7 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
       /**
        * Record acceptance of the agreement at `version` for this account. The
        * server snapshots the account's pricing and derives the capture method
-       * from the session. Throws an {@link ApiError} on a stale version (409)
+       * from the session. Throws an {@link ApiError} on a stale version or price (409)
        * or when pricing has not been set (422) so callers can branch on
        * `error.status`. Pass the checkboxes the customer ticked in
        * `acknowledgments`; the Canadian agreement is refused (400) without all
@@ -2184,10 +2184,9 @@ export class DialStackInstanceImplClass implements DialStackInstanceImpl {
        */
       accept: async (version: string, options?: TosAcceptOptions): Promise<Tos> => {
         const accountId = await this.getAccountId();
-        const acknowledgments = options?.acknowledgments;
         const response = await this.fetchApi(apiPath`/v1/accounts/${accountId}/tos`, {
           method: 'POST',
-          body: JSON.stringify(acknowledgments ? { version, acknowledgments } : { version }),
+          body: JSON.stringify({ version, ...options }),
         });
         if (!response.ok) {
           const { message, code, details } = await extractApiError(

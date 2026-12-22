@@ -403,9 +403,10 @@ export interface AccountConfig {
    */
   toll_free_limits?: TollFreeLimits | null;
   /**
-   * Account-level override for whether the managed AI agent is offered when
-   * creating a voice app. Tri-state: null/undefined inherits the platform
-   * default, `true` shows it, `false` hides it.
+   * Account-level override for whether Managed VoiceAI is offered to the
+   * account. Tri-state: null/undefined inherits the platform default, `true`
+   * offers it, `false` doesn't. A live account also needs the Managed VoiceAI
+   * price accepted.
    */
   default_agent_visible?: boolean | null;
   /**
@@ -802,6 +803,12 @@ export interface Tos {
    */
   service_setup_fee: number;
   /**
+   * The Managed VoiceAI price per location, per month, in cents, that accepting
+   * the agreement now agrees to. Absent when the agreement presents no Managed
+   * VoiceAI price for the account: show no Managed VoiceAI line then.
+   */
+  managed_voiceai_rate?: number;
+  /**
    * The account's agreed pricing. Present only when `expand: ['pricing']` is
    * requested; null when pricing has not been set.
    */
@@ -825,6 +832,13 @@ export interface TosAcceptParams {
    * (400) unless every one is named; optional on the US agreements.
    */
   acknowledgments?: TosAcknowledgmentType[];
+  /**
+   * The Managed VoiceAI price the customer was shown, from the agreement's
+   * `managed_voiceai_rate`. Must match the current price (409 otherwise). Omit
+   * it when the screen showed none: the acceptance then doesn't cover Managed
+   * VoiceAI.
+   */
+  managed_voiceai_rate?: number;
 }
 
 /**

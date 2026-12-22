@@ -643,6 +643,13 @@ export interface AccountTosResource {
 export interface TosAcceptOptions {
   /** The checkboxes the customer ticked, from the agreement's `acknowledgments`. */
   acknowledgments?: TosAcknowledgmentType[];
+  /**
+   * The Managed VoiceAI price the customer was shown, from the agreement's
+   * `managed_voiceai_rate`. Must match the current price (409 otherwise). Omit
+   * it when the screen showed none: the acceptance then doesn't cover Managed
+   * VoiceAI.
+   */
+  managed_voiceai_rate?: number;
 }
 
 export interface AccountEffectivePricingResource {
