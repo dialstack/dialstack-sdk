@@ -166,8 +166,8 @@ export interface VoiceAppNodeConfig {
   voice_app_id: string;
   /**
    * Dispatch mode:
-   * - `control` (default): hands the call to the voice app. ARI answers and
-   *   plays hold; the customer drives the call via the Update Call API.
+   * - `control` (default): hands the call to the voice app. The caller is
+   *   answered, and the customer drives the call via the Update Call API.
    * - `notify`: fires a `call.notify` webhook for visibility (BYO Observer,
    *   transcription, analytics) while the dial plan continues routing via
    *   `next`. The call is never answered or held by this node.
@@ -336,6 +336,12 @@ export interface DialPlanLocale {
     next: string;
     timeout: string;
     invalid: string;
+    /**
+     * The control-mode Voice App node's exit, taken when the voice app can't
+     * take the call. Optional so that a locale written against an earlier
+     * release still compiles; the editor falls back to English.
+     */
+    unavailable?: string;
   };
   nodeDescriptions: {
     schedule: string;

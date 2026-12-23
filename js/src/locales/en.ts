@@ -1550,6 +1550,7 @@ export const en = {
       next: 'Next',
       timeout: 'Timeout',
       invalid: 'Invalid',
+      unavailable: 'Unavailable',
     },
     configLabels: {
       promptClip: 'Prompt',

@@ -23,7 +23,7 @@ export const config: NodeDefinition = {
   label: 'Voice App',
   description: 'Route to a voice application',
   color: '#6366f1',
-  exits: [{ id: 'next', label: 'Timeout', configKey: 'next', localeExitKey: 'timeout' }],
+  exits: [{ id: 'next', label: 'Unavailable', configKey: 'next', localeExitKey: 'unavailable' }],
   configPanel: VoiceAppConfigPanel,
   defaultConfig: { voice_app: '', voice_app_id: '', mode: 'control' },
   icon: BotIcon,
@@ -34,11 +34,13 @@ export const config: NodeDefinition = {
       ? (locale?.voiceAppMode.notifyBadge ?? 'Notify mode')
       : (locale?.voiceAppMode.controlBadge ?? 'Control mode');
     // The `next` exit changes meaning by mode:
-    //   control → fallback when the voice app fails/unconfigured ("Timeout")
+    //   control → taken when the voice app can't take the call: no 2xx in
+    //             time, unassigned or deactivated, or setup failed. It never
+    //             limits how long the app handles the call ("Unavailable").
     //   notify  → always-taken continuation after the webhook is fired ("Next")
     const exitLabel = isNotify
       ? (locale?.exits.next ?? 'Next')
-      : (locale?.exits.timeout ?? 'Timeout');
+      : (locale?.exits.unavailable ?? 'Unavailable');
     return (
       <>
         <NodeHeader

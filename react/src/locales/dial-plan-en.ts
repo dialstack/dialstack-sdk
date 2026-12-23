@@ -33,6 +33,7 @@ export const defaultDialPlanLocale: DialPlanLocale = {
     next: 'Next',
     timeout: 'Timeout',
     invalid: 'Invalid',
+    unavailable: 'Unavailable',
   },
   nodeDescriptions: {
     schedule: 'Route calls by schedule',
