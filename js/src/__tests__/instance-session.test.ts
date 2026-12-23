@@ -275,6 +275,29 @@ describe('DialStackInstanceImplClass session behavior', () => {
       });
     });
 
+    it('accept sends the confirmed main location when given', async () => {
+      const SHOWN_ADDRESS = {
+        address_number: '123',
+        street: 'Main St',
+        city: 'New York',
+        state: 'NY',
+        postal_code: '10001',
+        country: 'US',
+      };
+      const instance = await newInstance();
+      mockFetch.mockResolvedValueOnce(mockJsonResponse(tosDoc));
+
+      await instance.account.tos.accept('2026-06-16', {
+        confirmed_main_location: { location: 'loc_123', address: SHOWN_ADDRESS },
+      });
+
+      const [, options] = mockFetch.mock.calls[0] as [string, RequestInit];
+      expect(JSON.parse(options.body as string)).toEqual({
+        version: '2026-06-16',
+        confirmed_main_location: { location: 'loc_123', address: SHOWN_ADDRESS },
+      });
+    });
+
     it('accept surfaces a 409 stale-version error with its status', async () => {
       const instance = await newInstance();
       mockFetch.mockResolvedValueOnce(

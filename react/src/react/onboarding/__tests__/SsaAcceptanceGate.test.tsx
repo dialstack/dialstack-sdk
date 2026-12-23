@@ -12,9 +12,15 @@ import {
   defaultLocale,
   type DialStackInstance,
   type EffectivePricing,
+  type OnboardingLocation,
   type Tos,
 } from '@dialstack/sdk-js';
-import { createMockInstance, mockTos, mockEffectivePricing } from '../__test-helpers__/onboarding';
+import {
+  createMockInstance,
+  mockTos,
+  mockEffectivePricing,
+  mockLocation,
+} from '../__test-helpers__/onboarding';
 
 const ssa = defaultLocale.accountOnboarding.ssa;
 
@@ -25,6 +31,8 @@ function renderGate(opts?: {
   canAccept?: boolean;
   country?: 'US' | 'CA';
   locale?: typeof defaultLocale;
+  mainLocation?: OnboardingLocation | null;
+  onMainLocationChanged?: () => Promise<void>;
 }) {
   const instance = createMockInstance(opts?.instanceOverrides);
   const tos: Tos = { ...(mockTos as Tos), ...opts?.tos };
@@ -39,6 +47,8 @@ function renderGate(opts?: {
         country={opts?.country}
         locale={opts?.locale ?? defaultLocale}
         canAccept={opts?.canAccept}
+        mainLocation={opts?.mainLocation}
+        onMainLocationChanged={opts?.onMainLocationChanged}
         onAccepted={onAccepted}
       />
     </DialstackComponentsProvider>
@@ -440,5 +450,215 @@ describe('SsaAcceptanceGate — deprecated pricing suffixes', () => {
     expect(screen.getByText('$12.00 one-time')).toBeInTheDocument();
     // A dash stays a dash: no suffix on a rate that was never agreed.
     expect(screen.queryByText('—/mo')).not.toBeInTheDocument();
+  });
+});
+
+// The customer confirms the main location's address with the agreement, so the
+// platform that entered it is not left answering for it.
+describe('SsaAcceptanceGate — main location', () => {
+  const ml = defaultLocale.accountOnboarding.ssa.mainLocation!;
+  const location = mockLocation as unknown as OnboardingLocation;
+  const confirmLabel = ml.confirm
+    .replace('{address}', '123 Main St, New York, NY 10001')
+    .replace('{emergency}', '911');
+
+  it('shows the address and keeps Accept disabled until it is confirmed', async () => {
+    const { instance } = renderGate({ mainLocation: location });
+    expect(screen.getByText(ml.title)).toBeInTheDocument();
+    expect(screen.getByText('Main Office')).toBeInTheDocument();
+
+    const button = screen.getByRole('button', { name: ssa.accept });
+    fireEvent.click(screen.getByRole('checkbox', { name: mockTos.content }));
+    expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: confirmLabel }));
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version, {
+        confirmed_main_location: { location: location.id, address: location.address },
+        managed_voiceai_rate: mockTos.managed_voiceai_rate,
+      })
+    );
+  });
+
+  it('includes the unit and says 9-1-1 for a Canadian address', () => {
+    renderGate({
+      country: 'CA',
+      mainLocation: {
+        ...location,
+        address: {
+          address_number: '1',
+          street: 'Rue Sainte-Catherine',
+          unit: 'Suite 400',
+          city: 'Montréal',
+          state: 'QC',
+          postal_code: 'H2X 1K4',
+          country: 'CA',
+        },
+      },
+    });
+    const label = ml.confirm
+      .replace('{address}', '1 Rue Sainte-Catherine, Suite 400, Montréal, QC H2X 1K4')
+      .replace('{emergency}', '9-1-1');
+    expect(screen.getByRole('checkbox', { name: label })).toBeInTheDocument();
+  });
+
+  it('saves a corrected address, then asks for the confirmation again', async () => {
+    const onMainLocationChanged = jest.fn().mockResolvedValue(undefined);
+    const { instance } = renderGate({ mainLocation: location, onMainLocationChanged });
+    fireEvent.click(screen.getByRole('checkbox', { name: confirmLabel }));
+
+    fireEvent.click(screen.getByRole('button', { name: ml.edit }));
+    // An address mid-edit can't be confirmed.
+    expect(screen.getByRole('checkbox', { name: confirmLabel })).toBeDisabled();
+    fireEvent.click(
+      screen.getByText(defaultLocale.accountOnboarding.account.location.enterManually)
+    );
+    fireEvent.change(screen.getByDisplayValue('Main St'), { target: { value: 'Broadway' } });
+    fireEvent.click(screen.getByRole('button', { name: ml.save }));
+
+    await waitFor(() =>
+      expect(instance.locations.update as jest.Mock).toHaveBeenCalledWith(location.id, {
+        address: expect.objectContaining({ street: 'Broadway', city: 'New York', country: 'US' }),
+      })
+    );
+    await waitFor(() => expect(onMainLocationChanged).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: confirmLabel })).not.toBeChecked()
+    );
+    expect(screen.getByRole('checkbox', { name: confirmLabel })).toBeEnabled();
+  });
+
+  it("keeps the location's suite when the address is corrected", async () => {
+    const withSuite = { ...location, address: { ...location.address, unit: 'Suite 400' } };
+    const { instance } = renderGate({ mainLocation: withSuite });
+    fireEvent.click(screen.getByRole('button', { name: ml.edit }));
+    fireEvent.click(
+      screen.getByText(defaultLocale.accountOnboarding.account.location.enterManually)
+    );
+    expect(screen.getByDisplayValue('Suite 400')).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue('Main St'), { target: { value: 'Broadway' } });
+    fireEvent.click(screen.getByRole('button', { name: ml.save }));
+    await waitFor(() =>
+      expect(instance.locations.update as jest.Mock).toHaveBeenCalledWith(location.id, {
+        address: expect.objectContaining({ unit: 'Suite 400', street: 'Broadway' }),
+      })
+    );
+  });
+
+  it('saves nothing until the address is changed', () => {
+    renderGate({ mainLocation: location });
+    fireEvent.click(screen.getByRole('button', { name: ml.edit }));
+    expect(screen.getByRole('button', { name: ml.save })).toBeDisabled();
+    fireEvent.click(
+      screen.getByText(defaultLocale.accountOnboarding.account.location.enterManually)
+    );
+    expect(screen.getByRole('button', { name: ml.save })).toBeDisabled();
+    fireEvent.change(screen.getByDisplayValue('Main St'), { target: { value: 'Broadway' } });
+    expect(screen.getByRole('button', { name: ml.save })).toBeEnabled();
+  });
+
+  it('keeps the confirmation closed when the saved address cannot be reloaded', async () => {
+    const onMainLocationChanged = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    renderGate({ mainLocation: location, onMainLocationChanged });
+    fireEvent.click(screen.getByRole('button', { name: ml.edit }));
+    fireEvent.click(
+      screen.getByText(defaultLocale.accountOnboarding.account.location.enterManually)
+    );
+    fireEvent.change(screen.getByDisplayValue('Main St'), { target: { value: 'Broadway' } });
+    fireEvent.click(screen.getByRole('button', { name: ml.save }));
+
+    // Saved, so the form closes and no save error is shown.
+    expect(await screen.findByText(ml.reloadError, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(ml.saveError)).toBeNull();
+    expect(screen.queryByRole('button', { name: ml.save })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: confirmLabel })).toBeDisabled();
+    // Editing would start from the old address, and cancelling would let it be confirmed.
+    expect(screen.queryByRole('button', { name: ml.edit })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: ml.retry }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: confirmLabel })).toBeEnabled());
+    expect(screen.queryByText(ml.reloadError, { exact: false })).toBeNull();
+  });
+
+  it("writes the emergency number as the account's agreement does", () => {
+    renderGate({
+      country: 'CA',
+      mainLocation: { ...location, address: { ...location.address, country: undefined } },
+    });
+    expect(
+      screen.getByRole('checkbox', { name: confirmLabel.replace('911', '9-1-1') })
+    ).toBeInTheDocument();
+  });
+
+  it('names an address emergency services cannot use', async () => {
+    renderGate({
+      mainLocation: location,
+      instanceOverrides: {
+        locations: {
+          update: jest
+            .fn()
+            .mockRejectedValue(new ApiError('nope', 400, 'address_not_dispatchable')),
+        },
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: ml.edit }));
+    fireEvent.click(
+      screen.getByText(defaultLocale.accountOnboarding.account.location.enterManually)
+    );
+    fireEvent.change(screen.getByDisplayValue('Main St'), { target: { value: 'Broadway' } });
+    fireEvent.click(screen.getByRole('button', { name: ml.save }));
+    expect(
+      await screen.findByText(defaultLocale.accountOnboarding.account.addressNotDispatchable!)
+    ).toBeInTheDocument();
+  });
+
+  it('reloads the location when the server says it changed', async () => {
+    const onMainLocationChanged = jest.fn().mockResolvedValue(undefined);
+    const { instance, onAccepted } = renderGate({
+      mainLocation: location,
+      onMainLocationChanged,
+      instanceOverrides: {
+        account: {
+          tos: {
+            accept: jest
+              .fn()
+              .mockRejectedValue(new ApiError('changed', 409, 'main_location_changed')),
+          },
+        },
+      },
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: mockTos.content }));
+    fireEvent.click(screen.getByRole('checkbox', { name: confirmLabel }));
+    fireEvent.click(screen.getByRole('button', { name: ssa.accept }));
+
+    expect(await screen.findByText(ml.changed)).toBeInTheDocument();
+    expect(onMainLocationChanged).toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: confirmLabel })).not.toBeChecked();
+    // The agreement is unchanged, so it is not re-fetched.
+    expect(instance.account.tos.retrieve as jest.Mock).not.toHaveBeenCalled();
+    expect(onAccepted).not.toHaveBeenCalled();
+  });
+
+  it('shows the address without an edit link to a reader who may not accept', () => {
+    renderGate({ mainLocation: location, canAccept: false });
+    expect(screen.getByText('Main Office')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ml.edit })).not.toBeInTheDocument();
+  });
+
+  it('asks for no confirmation when the account has no main location', async () => {
+    const { instance } = renderGate({ mainLocation: null });
+    expect(screen.queryByText(ml.title)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: ssa.accept }));
+    await waitFor(() =>
+      expect(acceptFn(instance)).toHaveBeenCalledWith(mockTos.version, {
+        managed_voiceai_rate: mockTos.managed_voiceai_rate,
+      })
+    );
   });
 });

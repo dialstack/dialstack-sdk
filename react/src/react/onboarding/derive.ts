@@ -112,3 +112,30 @@ export function deriveOnboardingState(snapshot: OnboardingDataSnapshot): Derived
 
   return { completed };
 }
+
+/**
+ * The account's main location: the one it names, else the first listed.
+ * Locations list newest first, so the fallback is the main location only while
+ * it is the account's sole location, which is the window before an older API
+ * named one. Shared by the agreement screen, which asks the customer to confirm
+ * its address, and Business Details, which edits it, so both show the same one.
+ */
+export function mainLocationOf(
+  account: Account | null,
+  locations: OnboardingLocation[]
+): OnboardingLocation | null {
+  return namedMainLocationOf(account, locations) ?? locations[0] ?? null;
+}
+
+/**
+ * The location the account names as its main location, with no fallback. The
+ * agreement screen uses this one: the API accepts a confirmation only of the
+ * named main location, so confirming any other could never succeed.
+ */
+export function namedMainLocationOf(
+  account: Account | null,
+  locations: OnboardingLocation[]
+): OnboardingLocation | null {
+  const id = account?.main_location ?? account?.main_location_id;
+  return locations.find((l) => l.id === id) ?? null;
+}

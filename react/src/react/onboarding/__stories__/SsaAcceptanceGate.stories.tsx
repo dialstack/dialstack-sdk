@@ -6,7 +6,7 @@ import { SsaAcceptanceGate, SsaGateLoadError } from '../SsaAcceptanceGate';
 import { OnboardingPortal } from '../OnboardingPortal';
 import { DialstackComponentsProvider } from '../../DialstackComponentsProvider';
 import { createMockInstance } from '#storybook-fixtures/mock-instance';
-import { defaultLocale, type Tos } from '@dialstack/sdk-js';
+import { defaultLocale, type OnboardingLocation, type Tos } from '@dialstack/sdk-js';
 
 const ssa = defaultLocale.accountOnboarding.ssa;
 
@@ -127,6 +127,62 @@ export const CanadianAccountInUSD: GateStory = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(ssa.usdNotice)).toBeInTheDocument());
+  },
+};
+
+// The mock instance's own location, so an edit saved in the story lands.
+const MAIN_LOCATION: OnboardingLocation = {
+  id: 'loc_mock01',
+  name: 'Main Office',
+  address: {
+    address_number: '123',
+    street: 'Main St',
+    unit: 'Suite 200',
+    city: 'New York',
+    state: 'NY',
+    postal_code: '10001',
+    country: 'US',
+  },
+};
+
+const ml = ssa.mainLocation!;
+
+/**
+ * The main location's address, which the customer confirms with the agreement
+ * and may correct first. Accept needs both checkboxes.
+ */
+export const MainLocation: GateStory = {
+  args: {
+    tos: SSA_TOS,
+    effectivePricing: SSA_EFFECTIVE_PRICING,
+    locale: defaultLocale,
+    mainLocation: MAIN_LOCATION,
+    onMainLocationChanged: async () => {},
+    onAccepted: () => {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText(ml.title)).toBeInTheDocument());
+    await expect(
+      canvas.getByText('123 Main St, Suite 200, New York, NY 10001')
+    ).toBeInTheDocument();
+    const [agreement, address] = canvas.getAllByRole('checkbox');
+    const accept = canvas.getByRole('button', { name: ssa.accept });
+    await userEvent.click(agreement!);
+    await expect(accept).toBeDisabled();
+    await userEvent.click(address!);
+    await expect(accept).toBeEnabled();
+  },
+};
+
+/** Correcting the address: the confirmation waits until it is saved. */
+export const MainLocationEditing: GateStory = {
+  args: MainLocation.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: ml.edit }));
+    await expect(canvas.getByRole('button', { name: ml.save })).toBeInTheDocument();
+    await expect(canvas.getAllByRole('checkbox')[1]).toBeDisabled();
   },
 };
 

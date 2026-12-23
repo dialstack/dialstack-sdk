@@ -1,4 +1,9 @@
-import { deriveOnboardingState, type OnboardingDataSnapshot } from '../derive';
+import {
+  deriveOnboardingState,
+  mainLocationOf,
+  namedMainLocationOf,
+  type OnboardingDataSnapshot,
+} from '../derive';
 import {
   type Account,
   type OnboardingLocation,
@@ -425,5 +430,24 @@ describe('deriveOnboardingState', () => {
       ],
     });
     expect(completed.account.has('business-details')).toBe(false);
+  });
+});
+
+describe('main location lookup', () => {
+  const older = mkLocation({ id: 'loc_older' });
+  const newer = mkLocation({ id: 'loc_newer' });
+
+  it('finds the location the account names', () => {
+    const account = mkAccount({ main_location: 'loc_older' });
+    expect(mainLocationOf(account, [newer, older])).toBe(older);
+    expect(namedMainLocationOf(account, [newer, older])).toBe(older);
+  });
+
+  // The agreement screen can confirm only the named main location: the API
+  // refuses any other, so a fallback there could never be accepted.
+  it('falls back to the first location only for editing', () => {
+    const account = mkAccount();
+    expect(mainLocationOf(account, [newer, older])).toBe(newer);
+    expect(namedMainLocationOf(account, [newer, older])).toBeNull();
   });
 });

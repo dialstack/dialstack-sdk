@@ -198,6 +198,7 @@ export type {
   AccountPricing,
   EffectivePricing,
   TosAcceptance,
+  TosMainLocationConfirmation,
   TosAcknowledgment,
   TosAcknowledgmentType,
   Tos,

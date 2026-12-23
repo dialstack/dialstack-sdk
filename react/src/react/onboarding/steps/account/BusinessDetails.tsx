@@ -12,6 +12,7 @@ import { StepNavigation } from '../../StepNavigation';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { AddressSearch, type ManualAddress, type AddressMode } from './AddressSearch';
 import { looksLikeEmailAddress } from '../../email';
+import { mainLocationOf } from '../../derive';
 
 export interface BusinessDetailsProps {
   onAdvance: () => void;
@@ -30,6 +31,7 @@ interface ValidationErrors {
 const initialManualAddress: ManualAddress = {
   addressNumber: '',
   street: '',
+  unit: '',
   city: '',
   state: '',
   postalCode: '',
@@ -69,10 +71,7 @@ export const BusinessDetails: React.FC<BusinessDetailsProps> = ({ onAdvance, onB
       setPrimaryContact(account.primary_contact_name ?? '');
       setTimezone(account.config?.timezone ?? accountConfig?.timezone ?? '');
     }
-    // Locations list newest first, so locations[0] is the main location only
-    // while it is the account's sole location.
-    const mainLocationId = account?.main_location ?? account?.main_location_id;
-    const location = locations.find((l) => l.id === mainLocationId) ?? locations[0];
+    const location = mainLocationOf(account, locations);
     if (location) {
       setExistingLocation(location);
       setLocationName(location.name);
@@ -81,6 +80,7 @@ export const BusinessDetails: React.FC<BusinessDetailsProps> = ({ onAdvance, onB
         setManualAddress({
           addressNumber: location.address.address_number ?? '',
           street: location.address.street ?? '',
+          unit: location.address.unit ?? '',
           city: location.address.city ?? '',
           state: location.address.state ?? '',
           postalCode: location.address.postal_code ?? '',
@@ -167,6 +167,7 @@ export const BusinessDetails: React.FC<BusinessDetailsProps> = ({ onAdvance, onB
           ? {
               address_number: resolvedAddressForSave.address_number,
               street: resolvedAddressForSave.street,
+              unit: manualAddress.unit.trim() || undefined,
               city: resolvedAddressForSave.city,
               state: resolvedAddressForSave.state,
               postal_code: resolvedAddressForSave.postal_code,
@@ -175,6 +176,7 @@ export const BusinessDetails: React.FC<BusinessDetailsProps> = ({ onAdvance, onB
           : {
               address_number: manualAddress.addressNumber.trim() || undefined,
               street: manualAddress.street.trim(),
+              unit: manualAddress.unit.trim() || undefined,
               city: manualAddress.city.trim(),
               state: manualAddress.state.trim(),
               postal_code: manualAddress.postalCode.trim(),
@@ -191,6 +193,7 @@ export const BusinessDetails: React.FC<BusinessDetailsProps> = ({ onAdvance, onB
       } else if (
         existingLocation.name !== locationName.trim() ||
         (existingLocation.address?.street ?? '') !== manualAddress.street.trim() ||
+        (existingLocation.address?.unit ?? '') !== manualAddress.unit.trim() ||
         (existingLocation.address?.city ?? '') !== manualAddress.city.trim() ||
         (existingLocation.address?.state ?? '') !== manualAddress.state.trim() ||
         (existingLocation.address?.postal_code ?? '') !== manualAddress.postalCode.trim()
@@ -200,6 +203,7 @@ export const BusinessDetails: React.FC<BusinessDetailsProps> = ({ onAdvance, onB
           address: {
             address_number: manualAddress.addressNumber.trim() || undefined,
             street: manualAddress.street.trim(),
+            unit: manualAddress.unit.trim() || undefined,
             city: manualAddress.city.trim(),
             state: manualAddress.state.trim(),
             postal_code: manualAddress.postalCode.trim(),

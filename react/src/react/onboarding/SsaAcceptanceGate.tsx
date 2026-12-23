@@ -24,11 +24,18 @@ import {
   type AccountCurrency,
   type EffectivePricing,
   type FormattingOptions,
+  type OnboardingLocation,
 } from '@dialstack/sdk-js/pure';
 import { computePortalCssVars, generateLayoutCssVars, resolvePrimaryPair } from './design-tokens';
 import { ShadowContainer } from './ShadowRoot';
 import { useAppearance } from '../useAppearance';
 import SHARED_STYLES from './styles/styles.css';
+import {
+  MainLocationCard,
+  emergencyNumber,
+  formatLocationAddress,
+  mainLocationStrings,
+} from './MainLocationCard';
 
 const GATE_CSS = `
 .ssa-gate {
@@ -132,6 +139,10 @@ const GATE_CSS = `
 .ssa-affirm { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; }
 .ssa-affirm input { margin-top: 3px; flex: 0 0 auto; }
 .ssa-actions { display: flex; align-items: center; gap: 16px; }
+.ssa-location-description { margin: 0 0 12px; font-size: 13px; color: var(--ds-color-text-secondary, rgba(0,0,0,0.6)); }
+.ssa-location-address { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; font-size: 14px; }
+.ssa-location-name { font-weight: 600; margin-bottom: 2px; }
+.ssa-location .ssa-actions { margin-top: 12px; }
 .ssa-link { font-size: 13px; }
 /* Informational dead-end, not a failure: the reader did nothing wrong, the
    agreement is simply not theirs to accept. Deliberately not styled as an
@@ -187,6 +198,18 @@ export interface SsaAcceptanceGateProps {
    * the submission), but it strands the user on a button that cannot succeed.
    */
   canAccept?: boolean;
+  /**
+   * The account's main location. Its address is shown with the agreement, may
+   * be corrected there, and must be confirmed to accept. Omit or pass `null`
+   * when the account has none: the screen then asks for no confirmation.
+   */
+  mainLocation?: OnboardingLocation | null;
+  /**
+   * Reloads the main location after the customer corrected its address here,
+   * or after the acceptance was refused because it changed. The gate shows
+   * the `mainLocation` it is given, so this must lead to a new one.
+   */
+  onMainLocationChanged?: () => Promise<void>;
   /** Called after the agreement is successfully accepted. */
   onAccepted: () => void;
 }
@@ -354,6 +377,8 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
   theme,
   appearance,
   canAccept = true,
+  mainLocation = null,
+  onMainLocationChanged,
   onAccepted,
 }) => {
   const { dialstack } = useDialstackComponents();
@@ -377,6 +402,16 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
       else next.delete(type);
       return next;
     });
+  // The main location's address, confirmed. Kept apart from the agreement's
+  // own acknowledgments: it is not one of the document's checkboxes, and the
+  // acceptance names it by location rather than by type.
+  const [locationConfirmed, setLocationConfirmed] = useState(false);
+  const [editingLocation, setEditingLocation] = useState(false);
+  const locationReady = !mainLocation || (locationConfirmed && !editingLocation);
+  const reloadMainLocation = async () => {
+    setLocationConfirmed(false);
+    await onMainLocationChanged?.();
+  };
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -414,8 +449,10 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
       // The agreement variant is resolved server-side from the platform; the
       // client only echoes back the version it rendered so the server can reject
       // acceptance of stale text (409), the checkboxes ticked, which the
-      // server records and requires on agreements that need them, and the
-      // Managed VoiceAI price shown, which is accepted only when named.
+      // server records and requires on agreements that need them, the Managed
+      // VoiceAI price shown, which is accepted only when named, and the main
+      // location's address as this screen showed it, which is refused if it
+      // changed since rather than recorded unseen.
       await dialstack.account.tos.accept(currentTos.version, {
         ...(currentTos.acknowledgments && {
           acknowledgments: currentTos.acknowledgments.map((ack) => ack.type),
@@ -423,10 +460,20 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
         ...(currentTos.managed_voiceai_rate !== undefined && {
           managed_voiceai_rate: currentTos.managed_voiceai_rate,
         }),
+        ...(mainLocation && {
+          confirmed_main_location: { location: mainLocation.id, address: mainLocation.address },
+        }),
       });
       onAccepted();
     } catch (err) {
-      if (isApiError(err) && err.status === 409) {
+      if (isApiError(err) && err.status === 409 && err.code === 'main_location_changed') {
+        // The address confirmed is no longer the main location's. Show the
+        // current one and ask again; the agreement itself is unchanged.
+        setError(mainLocationStrings(locale).changed);
+        await reloadMainLocation().catch(() => {
+          /* keep the message; a reload will recover */
+        });
+      } else if (isApiError(err) && err.status === 409) {
         // The agreement changed under us. Pull the current version so the user
         // reviews and affirms the latest text instead of re-posting the stale one.
         setError(ssa.errors.stale);
@@ -511,6 +558,20 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
             {ssa.openInNewTab}
           </a>
 
+          {mainLocation && (
+            <MainLocationCard
+              // A different location starts over: nothing confirmed, no form open.
+              key={mainLocation.id}
+              location={mainLocation}
+              locale={locale}
+              emergency={emergencyNumber(country)}
+              editable={canAccept && !pricingMissing}
+              disabled={submitting}
+              onSaved={reloadMainLocation}
+              onEditingChange={setEditingLocation}
+            />
+          )}
+
           {!canAccept ? (
             // Same dead-end shape as missing pricing: show why this cannot be
             // completed here rather than an Accept button that would be
@@ -537,6 +598,21 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
                     <span>{ack.text}</span>
                   </label>
                 ))}
+                {mainLocation && (
+                  <label className="ssa-affirm">
+                    <input
+                      type="checkbox"
+                      checked={locationConfirmed}
+                      disabled={submitting || editingLocation}
+                      onChange={(e) => setLocationConfirmed(e.target.checked)}
+                    />
+                    <span>
+                      {mainLocationStrings(locale)
+                        .confirm.replace('{address}', formatLocationAddress(mainLocation.address))
+                        .replace('{emergency}', emergencyNumber(country))}
+                    </span>
+                  </label>
+                )}
               </div>
 
               {error && (
@@ -549,7 +625,7 @@ export const SsaAcceptanceGate: React.FC<SsaAcceptanceGateProps> = ({
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={!affirmed || submitting}
+                  disabled={!affirmed || !locationReady || submitting}
                   onClick={handleAccept}
                 >
                   {submitting ? ssa.submitting : ssa.accept}

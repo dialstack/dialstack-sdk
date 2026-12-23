@@ -5,11 +5,13 @@
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import type { AddressSuggestion, ResolvedAddress, OnboardingLocation } from '@dialstack/sdk-js';
-import { supportedCountry, type SupportedCountryCode } from '@dialstack/sdk-js/pure';
+import { defaultLocale, supportedCountry, type SupportedCountryCode } from '@dialstack/sdk-js/pure';
 
 export interface ManualAddress {
   addressNumber: string;
   street: string;
+  /** Suite, unit or floor. A place lookup never returns one, so it is kept across a pick. */
+  unit: string;
   city: string;
   state: string;
   postalCode: string;
@@ -49,6 +51,9 @@ export interface AddressSearchProps {
     provinceLabel: string;
     canadianPostalCodeLabel: string;
     canadianPostalCodePlaceholder: string;
+    unitLabel?: string;
+    unitPlaceholder?: string;
+    addUnit?: string;
   };
 }
 
@@ -193,6 +198,7 @@ export const AddressSearch: React.FC<AddressSearchProps> = ({
         const manual: ManualAddress = {
           addressNumber: resolved.address_number,
           street: resolved.street,
+          unit: manualAddress.unit,
           city: resolved.city,
           state: resolved.state,
           postalCode: resolved.postal_code,
@@ -203,7 +209,7 @@ export const AddressSearch: React.FC<AddressSearchProps> = ({
         // Stay in search mode on error
       }
     },
-    [getPlaceDetails, onAddressResolved, onModeChange]
+    [getPlaceDetails, onAddressResolved, onModeChange, manualAddress.unit]
   );
 
   const handleKeyDown = useCallback(
@@ -241,29 +247,69 @@ export const AddressSearch: React.FC<AddressSearchProps> = ({
     };
   }, []);
 
+  // Address line 2 (apartment, suite, floor). Place lookups never return one,
+  // so it is asked for once the street is known: under the picked address
+  // behind a link, since most addresses have none, and under the street when
+  // typed by hand. A location that has one shows it, so a save keeps it.
+  const fallback = defaultLocale.accountOnboarding.account.location;
+  const [unitOpen, setUnitOpen] = useState(() => manualAddress.unit !== '');
+  const unitInputRef = useRef<HTMLInputElement>(null);
+  const unitField = (
+    <div className="form-group">
+      <label className="form-label" htmlFor="address-unit">
+        {locale.unitLabel ?? fallback.unitLabel}
+      </label>
+      <input
+        id="address-unit"
+        ref={unitInputRef}
+        className="form-input"
+        type="text"
+        autoComplete="address-line2"
+        value={manualAddress.unit}
+        placeholder={locale.unitPlaceholder ?? fallback.unitPlaceholder}
+        onChange={(e) => onManualAddressChange({ ...manualAddress, unit: e.target.value })}
+      />
+    </div>
+  );
+  useEffect(() => {
+    if (unitOpen && mode === 'confirmed' && manualAddress.unit === '')
+      unitInputRef.current?.focus();
+    // Focus only when the link opens the field, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unitOpen]);
+
   if (mode === 'confirmed') {
     const { line1, line2 } = getConfirmedAddressLines(resolvedAddress, existingLocation);
     return (
-      <div className="address-confirmed">
-        <div className="address-confirmed-icon">
-          <CheckCircleIcon />
+      <>
+        <div className="address-confirmed">
+          <div className="address-confirmed-icon">
+            <CheckCircleIcon />
+          </div>
+          <div className="address-confirmed-text">
+            {line1 && <div className="address-confirmed-line">{line1}</div>}
+            {line2 && <div className="address-confirmed-line">{line2}</div>}
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{
+              padding: 'var(--ds-spacing-xs) var(--ds-layout-spacing-sm)',
+              fontSize: 'var(--ds-font-size-small)',
+            }}
+            onClick={onEditAddress}
+          >
+            {locale.edit}
+          </button>
         </div>
-        <div className="address-confirmed-text">
-          {line1 && <div className="address-confirmed-line">{line1}</div>}
-          {line2 && <div className="address-confirmed-line">{line2}</div>}
-        </div>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{
-            padding: 'var(--ds-spacing-xs) var(--ds-layout-spacing-sm)',
-            fontSize: 'var(--ds-font-size-small)',
-          }}
-          onClick={onEditAddress}
-        >
-          {locale.edit}
-        </button>
-      </div>
+        {unitOpen || manualAddress.unit !== '' ? (
+          unitField
+        ) : (
+          <button type="button" className="btn-link" onClick={() => setUnitOpen(true)}>
+            {locale.addUnit ?? fallback.addUnit}
+          </button>
+        )}
+      </>
     );
   }
 
@@ -294,6 +340,7 @@ export const AddressSearch: React.FC<AddressSearchProps> = ({
             />
           </div>
         </div>
+        {unitField}
         <div className="address-manual-row-2">
           <div className="form-group">
             <label className="form-label">{locale.cityLabel}</label>

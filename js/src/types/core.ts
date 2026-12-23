@@ -109,6 +109,7 @@ import type {
   CreateLocationRequest,
   UpdateLocationRequest,
   E911ValidationResult,
+  TosMainLocationConfirmation,
 } from './account-onboarding';
 
 /** A resource with an id and name, used by list endpoints. */
@@ -643,6 +644,14 @@ export interface AccountTosResource {
 export interface TosAcceptOptions {
   /** The checkboxes the customer ticked, from the agreement's `acknowledgments`. */
   acknowledgments?: TosAcknowledgmentType[];
+  /**
+   * The account's main location and the address the customer was shown, when
+   * they confirmed it as part of accepting: pass the location's `id` and its
+   * `address` as read. The address is recorded on the acceptance. Refused
+   * (409, `main_location_changed`) when the location is no longer the
+   * account's main location or its address has changed since it was read.
+   */
+  confirmed_main_location?: TosMainLocationConfirmation;
   /**
    * The Managed VoiceAI price the customer was shown, from the agreement's
    * `managed_voiceai_rate`. Must match the current price (409 otherwise). Omit

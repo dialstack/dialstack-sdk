@@ -911,6 +911,13 @@ export const en = {
         provinceLabel: 'Province',
         canadianPostalCodeLabel: 'Postal code',
         canadianPostalCodePlaceholder: 'H2X 1K4',
+        // Optional so that a locale written against an earlier release still
+        // compiles; the form falls back to English when a locale omits it.
+        ...({
+          unitLabel: 'Apartment, suite, etc. (optional)',
+          unitPlaceholder: 'Suite 200',
+          addUnit: '+ Add apartment, suite, etc.',
+        } as { unitLabel?: string; unitPlaceholder?: string; addUnit?: string }),
       },
       saving: 'Saving...',
       saveError: 'Failed to save. Please try again.',
@@ -1427,6 +1434,43 @@ export const en = {
         generic: 'We could not record your acceptance. Please try again.',
         retry: 'Try again',
       },
+      // The main location the customer confirms with the agreement. Optional
+      // so that a locale written against an earlier release still compiles;
+      // the gate falls back to English when a locale omits it.
+      ...({
+        mainLocation: {
+          title: 'Your main location',
+          description:
+            'Emergency services are sent to this address for {emergency} calls from phones at this location. Make sure it is correct before you accept.',
+          edit: 'Edit address',
+          save: 'Save address',
+          cancel: 'Cancel',
+          saving: 'Saving…',
+          confirm:
+            'I confirm that {address} is the correct address of my main location. It is used for {emergency} calls from phones at this location, and I am responsible for keeping it up to date.',
+          changed:
+            'Your main location has changed. Please review its address and confirm it again.',
+          addressRequired: 'Enter the street, city, state, and postal code.',
+          saveError: 'We could not save this address. Please try again.',
+          reloadError: 'Your address was saved, but we could not load it again.',
+          retry: 'Try again',
+        },
+      } as {
+        mainLocation?: {
+          title: string;
+          description: string;
+          edit: string;
+          save: string;
+          cancel: string;
+          saving: string;
+          confirm: string;
+          changed: string;
+          addressRequired: string;
+          saveError: string;
+          reloadError: string;
+          retry: string;
+        };
+      }),
       loadError: {
         title: 'Unable to load your agreement',
         description:

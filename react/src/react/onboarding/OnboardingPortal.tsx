@@ -34,6 +34,7 @@ import { NumbersStep } from './steps/numbers/NumbersStep';
 import { HardwareStep } from './steps/hardware/HardwareStep';
 import { useOnboardingBootstrap } from './useOnboardingBootstrap';
 import { SsaAcceptanceGate, SsaGateLoadError } from './SsaAcceptanceGate';
+import { namedMainLocationOf } from './derive';
 import { PortalActionsContext } from './PortalActionsContext';
 import { mergePhoneNumbers } from './merge-phone-numbers';
 import { useAppearance } from '../useAppearance';
@@ -180,6 +181,8 @@ export const OnboardingPortal: React.FC<OnboardingPortalProps> = (props) => {
           theme={props.theme}
           appearance={props.appearance}
           canAccept={props.canAcceptAgreement ?? true}
+          mainLocation={namedMainLocationOf(sharedData.account, sharedData.locations)}
+          onMainLocationChanged={reloadSharedData}
           onAccepted={() => {
             setTosAccepted(true);
             void reloadSharedData();

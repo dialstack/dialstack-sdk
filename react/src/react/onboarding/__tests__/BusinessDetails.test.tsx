@@ -151,6 +151,49 @@ describe('BusinessDetails', () => {
     expect(container.querySelector('.address-confirmed')).not.toBeNull();
   });
 
+  // A location update replaces the whole address, so a form without the unit
+  // would erase the suite dispatch is sent to.
+  it("keeps the location's suite when saving, and saves a changed one", async () => {
+    const withSuite = { ...mockLocation, address: { ...mockLocation.address, unit: 'Suite 400' } };
+    const update = jest.fn().mockResolvedValue(withSuite);
+    const { container } = await renderBD({
+      ...locationsNS({ list: jest.fn().mockResolvedValue([withSuite]), update }),
+    });
+
+    const unit = getFieldByLabel(
+      container,
+      'Apartment, suite, etc. (optional)'
+    ) as HTMLInputElement;
+    expect(unit.value).toBe('Suite 400');
+    fireEvent.change(unit, { target: { value: 'Suite 500' } });
+    clickNext();
+
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(
+        mockLocation.id,
+        expect.objectContaining({ address: expect.objectContaining({ unit: 'Suite 500' }) })
+      )
+    );
+  });
+
+  it('offers an apartment or suite line behind a link when the address has none', async () => {
+    const { container } = await renderBD({
+      ...locationsNS({ list: jest.fn().mockResolvedValue([mockLocation]) }),
+    });
+
+    expect(container.querySelector('#address-unit')).toBeNull();
+    fireEvent.click(screen.getByText('+ Add apartment, suite, etc.'));
+    expect(document.activeElement).toBe(container.querySelector('#address-unit'));
+  });
+
+  it('asks for no apartment or suite while searching for the address', async () => {
+    const { container } = await renderBD({
+      ...locationsNS({ list: jest.fn().mockResolvedValue([]) }),
+    });
+    expect(container.querySelector('#address-unit')).toBeNull();
+    expect(screen.queryByText('+ Add apartment, suite, etc.')).toBeNull();
+  });
+
   // ==========================================================================
   // Validation tests
   // ==========================================================================

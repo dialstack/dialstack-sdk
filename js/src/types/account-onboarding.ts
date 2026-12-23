@@ -443,6 +443,19 @@ export interface TosAcceptance {
   pricing: AccountPricing;
   /** The checkboxes the acceptance named. Absent when it named none. */
   acknowledgments?: TosAcknowledgmentType[];
+  /**
+   * The main location address confirmed with the acceptance, as it read then.
+   * Absent when the acceptance confirmed none.
+   */
+  main_location_confirmation?: TosMainLocationConfirmation;
+}
+
+/** A main location address confirmed when accepting the agreement. */
+export interface TosMainLocationConfirmation {
+  /** ID of the location confirmed: the account's main location when it accepted. */
+  location: string;
+  /** Its address at that moment. A later change to the location leaves this as it was. */
+  address: OnboardingLocation['address'];
 }
 
 /**
