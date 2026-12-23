@@ -918,6 +918,12 @@ export interface FMFMTarget {
   number?: string;
   /** User id, when `type` is `user`. */
   id?: string;
+  /**
+   * Which of the user's phones to ring, when `type` is `user`: `devices`
+   * (deskphones and DECT handsets) and/or `softphones` (web and mobile).
+   * Omit to ring all of them.
+   */
+  ring?: Array<'devices' | 'softphones'>;
 }
 
 /** One rung of a Find-Me/Follow-Me sequence. Targets ring simultaneously. */
