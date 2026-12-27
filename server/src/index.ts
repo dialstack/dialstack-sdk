@@ -116,7 +116,12 @@ export interface DialStackConfig {
   apiUrl?: string;
   /** Request timeout in milliseconds (default: 80000) */
   timeout?: number;
-  /** Maximum number of retries for failed requests (default: 2) */
+  /**
+   * Maximum number of retries for failed requests (default: 2). `calls.create`
+   * and the call commands are retried only on a `429` unless the request sets
+   * its own `maxNetworkRetries`: after a timeout, a network error or a `5xx`
+   * they may already have run.
+   */
   maxNetworkRetries?: number;
   /** Enable telemetry (default: true) */
   telemetry?: boolean;
@@ -138,6 +143,16 @@ export interface RequestOptions {
   /** Max retries override for this request */
   maxNetworkRetries?: number;
   /** Account ID for multi-tenant requests (passed as DialStack-Account header) */
+  dialstackAccount?: string;
+}
+
+/** Request options for the methods a call session's token (`cst_`) can call. */
+export interface CallSessionRequestOptions extends RequestOptions {
+  /**
+   * The account to act on (passed as the DialStack-Account header). Required
+   * with a secret key. With a call session's token leave it out: the account is
+   * the session's.
+   */
   dialstackAccount?: string;
 }
 
@@ -1836,6 +1851,8 @@ export interface CallSummary {
 }
 
 export interface CallCreateParams {
+  /** Click-to-call; the default when omitted. */
+  type?: 'click_to_call';
   /** The user whose endpoints ring first; the destination is dialed on answer. */
   user: string;
   /** Phone number, extension, or emergency number to dial after the user answers. */
@@ -1865,7 +1882,7 @@ export interface CallCreateParams {
   /**
    * A call in progress of the account the new one is placed beside, such as
    * the call a warm transfer's consult is for. The new call's presence frames
-   * name it in `related_call`.
+   * name it in `related_call`. One that has ended is ignored.
    */
   related_call?: string;
   /**
@@ -1874,6 +1891,91 @@ export interface CallCreateParams {
    * keys; keys up to 40 bytes and values up to 500 bytes, in UTF-8.
    */
   metadata?: Record<string, string>;
+}
+
+/**
+ * Parameters for a direct `calls.create()`: dials an extension of the account
+ * without first ringing a user. Needs an API key (or a call session token) and
+ * refuses a phone number.
+ */
+export interface CallCreateDirectParams {
+  type: 'direct';
+  /** An extension in the same account. */
+  to: string;
+  /** ID of the outbound-enabled account phone number to present as caller ID. */
+  did?: string;
+  /** A call in the same account alongside which to place this one when possible. */
+  related_call?: string;
+  /** The name to display at the destination (up to 128 characters). */
+  from_display_name?: string;
+  /** Your own string key-value pairs, echoed on the outcome event. */
+  metadata?: Record<string, string>;
+  /**
+   * Answer with the outcome ({@link DirectCallOutcome}) once dialing has
+   * launched, without waiting for anyone to pick up, instead of accepting
+   * asynchronously. You can hang the call up while it rings. Waits up to 45
+   * seconds, then answers as without it: the outcome is unknown, so do not
+   * retry the request.
+   */
+  wait?: boolean;
+}
+
+/**
+ * A direct create's outcome, answered instead of {@link CallCommandAccepted}
+ * when the request set `wait: true` and the outcome was known within 45
+ * seconds.
+ */
+export interface DirectCallOutcome {
+  command_id: string;
+  result: 'succeeded' | 'failed';
+  /** Why no call was placed; `null` on success. */
+  reason: string | null;
+  /** The placed call's ID; `null` when no call was placed. */
+  call: string | null;
+}
+
+/** `calls.create`: only a direct create may go without an account, on a call session's token. */
+export interface CallCreate {
+  (
+    params: CallCreateDirectParams,
+    options?: CallSessionRequestOptions
+  ): Promise<CallCommandAccepted | DirectCallOutcome>;
+  <P extends CallCreateParams | CallCreateDirectParams>(
+    params: P,
+    options: RequestOptions & { dialstackAccount: string }
+  ): Promise<
+    P extends CallCreateDirectParams ? CallCommandAccepted | DirectCallOutcome : CallCreateResponse
+  >;
+}
+
+/** Parameters for `calls.hold()` and `calls.unhold()`. */
+export interface CallHoldParams {
+  /** The party to hold or release. */
+  party: CallPartySide;
+  /** Your own string key-value pairs, echoed on the outcome event. */
+  metadata?: Record<string, string>;
+  /** Answer with the outcome once known ({@link CallCommandOutcome}); see {@link CallTransferParams.wait}. */
+  wait?: boolean;
+}
+
+/** Parameters for `calls.hangup()`. */
+export interface CallHangupParams {
+  /** Your own string key-value pairs, echoed on the outcome event. */
+  metadata?: Record<string, string>;
+  /** Answer with the outcome once known ({@link CallCommandOutcome}); see {@link CallTransferParams.wait}. */
+  wait?: boolean;
+}
+
+/** Parameters for `calls.bridge()`. */
+export interface CallBridgeParams {
+  /** The party on this call who is joined; the other party on this call is hung up. */
+  party: CallPartySide;
+  /** The other call and the party on it that `party` is joined to; its other party is hung up. */
+  other: { call: string; party: CallPartySide };
+  /** Your own string key-value pairs, echoed on the outcome event. */
+  metadata?: Record<string, string>;
+  /** Answer with the outcome once known ({@link CallCommandOutcome}); see {@link CallTransferParams.wait}. */
+  wait?: boolean;
 }
 
 /**
@@ -1899,27 +2001,44 @@ export interface CallCommandAccepted {
   command_id: string;
 }
 
-export interface CallHoldParams {
-  party: CallPartySide;
-  metadata?: Record<string, string>;
+/**
+ * A verb request's outcome, answered instead of {@link CallCommandAccepted}
+ * when the request set `wait: true` and the outcome was known within 45
+ * seconds. The same result and reason as its outcome event.
+ */
+export interface CallCommandOutcome {
+  command_id: string;
+  result: 'succeeded' | 'failed';
+  /** Why the request failed; `null` when it succeeded. */
+  reason: string | null;
 }
 
-export interface CallHangupParams {
-  metadata?: Record<string, string>;
-}
-
+/** Parameters for `calls.transfer()`. */
 export interface CallTransferParams {
-  /**
-   * An extension, an E.164 phone number, a park slot (`*68<slot>`, or bare
-   * `*68` for the first free one) or a `sip:` URI on a public host.
-   */
+  /** Extension number, E.164 number, park slot (`*68<N>` or `*68`), or `sip:` URI. */
   to: string;
-  /** The party sent to `to`; the other is released. */
+  /** The party to transfer; the other party is released. */
   party: CallPartySide;
-  /** The caller ID shown when the transfer leaves over the carrier (an E.164 `to`). */
+  /**
+   * `blind` (default) succeeds as soon as the party is handed off.
+   * `supervised` succeeds once the party is connected, and fails if the
+   * routing would end the call or send it to voicemail, or `timeout` runs
+   * out first; the call then stays with the voice app. Supervised needs a
+   * voice app in control of the call.
+   */
+  mode?: 'blind' | 'supervised';
+  /** Seconds a supervised transfer may take (1-3600, default 30). Supervised only. */
+  timeout?: number;
+  /** Caller ID shown when the transfer leaves over the carrier. Defaults to `original`. */
   caller_id?: CallerIdChoice;
-  /** The account's phone number to show. Required when `caller_id` is `did`. */
+  /** ID of the account phone number to show. Required when `caller_id` is `did`. */
   caller_id_did?: string;
+  /**
+   * A pending call session minted on this call, bound to the agent at the
+   * `sip:` address this transfer reaches. Secret API key only. A session that
+   * cannot be bound fails the transfer with `call_session_rejected`.
+   */
+  call_session?: string;
   /**
    * Keypad digits to send once an E.164 `to` answers, before the transferred
    * party is connected: typically an extension at another phone system. `0`-`9`,
@@ -1927,15 +2046,61 @@ export interface CallTransferParams {
    * `'wwww98264'`). At most 64 characters.
    */
   send_digits_on_answer?: string;
+  /** Your own string key-value pairs, echoed on the outcome event. */
   metadata?: Record<string, string>;
+  /**
+   * Answer with the outcome once it is known ({@link CallCommandOutcome})
+   * instead of accepting asynchronously. Waits up to 45 seconds, then answers
+   * as without it: the outcome is then unknown, so do not retry the request.
+   */
+  wait?: boolean;
 }
 
-export interface CallBridgeParams {
-  /** The party on this call who is joined; the other party on it is hung up. */
-  party: CallPartySide;
-  /** The other call, and its party that `party` is joined to; the other one there is hung up. */
-  other: { call: string; party: CallPartySide };
+/** Parameters for `calls.attach()`. */
+export interface CallAttachParams {
+  /** `wss://` URL for bidirectional audio. */
+  url: string;
+  /** Sent as `Authorization: Bearer <token>` on the WebSocket upgrade. Never stored. */
+  stream_auth_token?: string;
+  /**
+   * A pending call session minted on this call, bound to the agent behind
+   * this WebSocket. Secret API key only. A session that cannot be bound fails
+   * the attach with `call_session_rejected`.
+   */
+  call_session?: string;
+  /**
+   * `user_answered` attaches once a user picks up a call you created, and
+   * fails with `no_answer` on any other answer or if nobody picks up within
+   * 30 seconds. Without it, the attach runs now.
+   */
+  when?: 'user_answered';
+  /** Your own string key-value pairs, echoed on the outcome event. */
   metadata?: Record<string, string>;
+  /**
+   * Answer with the outcome once it is known ({@link CallCommandOutcome})
+   * instead of accepting asynchronously. Waits up to 45 seconds, then answers
+   * as without it: the outcome is then unknown, so do not retry the request.
+   */
+  wait?: boolean;
+}
+
+/** Parameters for `callSessions.create()`. */
+export interface CallSessionCreateParams {
+  /** The root call: a live call of the account that a voice app controls. */
+  call: string;
+}
+
+/**
+ * A call session: delegates control of one call, and the calls it creates,
+ * to a voice agent while the agent is attached. Bind it by passing `id` as
+ * `call_session` to `calls.attach()` or `calls.transfer()` within
+ * five minutes.
+ */
+export interface CallSession {
+  object: 'call_session';
+  id: string;
+  /** The `cst_` bearer token for the agent's tools. Returned only once. */
+  token: string;
 }
 
 /** Call recording metadata with a signed download URL. */
@@ -4248,11 +4413,11 @@ export interface PresenceList {
   // keeps the type a read without calls always had.
   (
     params: PresenceListParams & { calls: boolean },
-    options: RequestOptions & { dialstackAccount: string }
+    options?: CallSessionRequestOptions
   ): Promise<ListResponse<PresenceItem | CallPresence>>;
   (
     params: PresenceListParams,
-    options: RequestOptions & { dialstackAccount: string }
+    options?: CallSessionRequestOptions
   ): Promise<ListResponse<PresenceItem>>;
 }
 
@@ -5005,11 +5170,25 @@ export class DialStack {
     }
   }
 
+  /**
+   * Sends a call create or command, which acts on a live call each time it
+   * runs. One whose outcome is unknown is not sent again, unless the request
+   * itself asks for retries.
+   */
+  private _callCommand<T = unknown>(
+    path: string,
+    params: unknown,
+    options?: RequestOptions
+  ): Promise<T> {
+    return this._request('POST', path, params, options, options?.maxNetworkRetries !== undefined);
+  }
+
   private async _request<T = unknown>(
     method: string,
     path: string,
     body?: unknown,
-    options?: RequestOptions | VoicemailSettingsRequestOptions
+    options?: RequestOptions | VoicemailSettingsRequestOptions,
+    retryUnknownOutcome = true
   ): Promise<T> {
     const url = `${this._apiUrl}${path}`;
     const timeout = options?.timeout ?? this._timeout;
@@ -5054,29 +5233,28 @@ export class DialStack {
 
     let lastError: Error | null = null;
     let response: Response | null = null;
+    // Runs until the body is read: a response can stall after its headers.
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      clearTimeout(timeoutId);
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), timeout);
+        timeoutId = setTimeout(() => controller.abort(), timeout);
 
-        try {
-          let requestBody: BodyInit | undefined;
-          if (isMultipart) {
-            requestBody = body as FormData;
-          } else if (body) {
-            requestBody = JSON.stringify(body);
-          }
-
-          response = await fetch(url, {
-            method,
-            headers,
-            body: requestBody,
-            signal: controller.signal,
-          });
-        } finally {
-          clearTimeout(timeoutId);
+        let requestBody: BodyInit | undefined;
+        if (isMultipart) {
+          requestBody = body as FormData;
+        } else if (body) {
+          requestBody = JSON.stringify(body);
         }
+
+        response = await fetch(url, {
+          method,
+          headers,
+          body: requestBody,
+          signal: controller.signal,
+        });
 
         // Don't retry on client errors (4xx) except rate limits
         if (response.status < 500 && response.status !== 429) {
@@ -5094,21 +5272,28 @@ export class DialStack {
           break;
         }
 
+        if (!retryUnknownOutcome) {
+          break;
+        }
+
         // Server error - retry with backoff
         if (attempt < maxRetries) {
           await this.sleep(this.getRetryDelay(attempt));
         }
       } catch (error) {
+        clearTimeout(timeoutId);
         lastError = error as Error;
 
+        const retry = retryUnknownOutcome && attempt < maxRetries;
+
         // Abort errors (timeout) - retry
-        if (error instanceof Error && error.name === 'AbortError' && attempt < maxRetries) {
+        if (error instanceof Error && error.name === 'AbortError' && retry) {
           await this.sleep(this.getRetryDelay(attempt));
           continue;
         }
 
         // Network errors - retry
-        if (error instanceof TypeError && error.message.includes('fetch') && attempt < maxRetries) {
+        if (error instanceof TypeError && error.message.includes('fetch') && retry) {
           await this.sleep(this.getRetryDelay(attempt));
           continue;
         }
@@ -5137,6 +5322,14 @@ export class DialStack {
       elapsed,
     });
 
+    try {
+      return await this.readResponse<T>(response, requestId);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  private async readResponse<T>(response: Response, requestId?: string): Promise<T> {
     // Handle errors
     if (!response.ok) {
       let rawError: RawError | undefined;
@@ -5186,7 +5379,10 @@ export class DialStack {
     if (response.status === 204) {
       return undefined as T;
     }
-    const text = await response.text();
+    // Not retried: the request reached DialStack and may have run.
+    const text = await response.text().catch((error: Error) => {
+      throw new DialStackConnectionError(`Network error: ${error.message}`, { cause: error });
+    });
     if (text.trim().length === 0) {
       return undefined as T;
     }
@@ -5886,7 +6082,7 @@ export class DialStack {
      */
     list: ((
       params: PresenceListParams,
-      options: RequestOptions & { dialstackAccount: string }
+      options?: CallSessionRequestOptions
     ): Promise<ListResponse<PresenceItem | CallPresence>> => {
       const path = `/v1/presence?${presenceQuery(params).toString()}`;
       return this._request('GET', path, undefined, options);
@@ -5975,26 +6171,39 @@ export class DialStack {
     },
   };
 
+  callSessions = {
+    /**
+     * Mint a call session for a voice agent on a live call a voice app
+     * controls. The token is returned only in this response. Requires a
+     * secret API key.
+     */
+    create: (
+      params: CallSessionCreateParams,
+      options: RequestOptions & { dialstackAccount: string }
+    ): Promise<CallSession> => {
+      return this._request('POST', '/v1/call_sessions', params, options);
+    },
+  };
+
   calls = {
     /**
-     * Place an outbound call. The user's endpoints ring first; when the user
-     * answers, `dial_string` is dialed. Accepted asynchronously: match the
-     * returned `command_id` to the request's outcome event to learn the call's
-     * id, or why no call was placed.
+     * Place a call. A click-to-call rings the user's endpoints first and dials
+     * `dial_string` when the user answers; `type: 'direct'` dials an extension
+     * with no user ringing first. Accepted asynchronously: match the returned
+     * `command_id` to the request's outcome event to learn the call's id, or
+     * why no call was placed. A direct create with `wait` answers with the
+     * outcome instead ({@link DirectCallOutcome}).
      */
-    create: async (
-      params: CallCreateParams,
-      options: RequestOptions & { dialstackAccount: string }
-    ): Promise<CallCreateResponse> => {
+    create: (async (
+      params: CallCreateParams | CallCreateDirectParams,
+      options?: CallSessionRequestOptions
+    ) => {
       // An API from before the command id answers 202 with no body.
-      const accepted = await this._request<CallCreateResponse | undefined>(
-        'POST',
-        '/v1/calls',
-        params,
-        options
-      );
+      const accepted = await this._callCommand<
+        CallCreateResponse | CallCommandAccepted | DirectCallOutcome | undefined
+      >('/v1/calls', params, options);
       return accepted ?? {};
-    },
+    }) as CallCreate,
 
     list: (
       params: CallListParams | undefined,
@@ -6042,9 +6251,9 @@ export class DialStack {
      */
     retrieve: (
       callId: string,
-      options: RequestOptions & { dialstackAccount: string; expand?: CallExpand[] }
+      options?: CallSessionRequestOptions & { expand?: CallExpand[] }
     ): Promise<CallLog> => {
-      const path = apiPath`/v1/calls/${callId}` + expandQuery(options.expand);
+      const path = apiPath`/v1/calls/${callId}` + expandQuery(options?.expand);
       return this._request('GET', path, undefined, options);
     },
 
@@ -6053,7 +6262,74 @@ export class DialStack {
       params: CallUpdateParams,
       options: RequestOptions & { dialstackAccount: string }
     ): Promise<void> => {
-      return this._request('POST', apiPath`/v1/calls/${callId}`, params, options);
+      return this._callCommand(apiPath`/v1/calls/${callId}`, params, options);
+    },
+
+    /**
+     * Transfer one party of a call in progress. Accepted asynchronously,
+     * unless `wait` is set and the outcome is known in time.
+     */
+    transfer: (
+      callId: string,
+      params: CallTransferParams,
+      options?: CallSessionRequestOptions
+    ): Promise<CallCommandAccepted | CallCommandOutcome> => {
+      return this._callCommand(apiPath`/v1/calls/${callId}/transfer`, params, options);
+    },
+
+    /**
+     * Connect a call to a WebSocket for bidirectional audio. Accepted
+     * asynchronously, unless `wait` is set and the outcome is known in time.
+     */
+    attach: (
+      callId: string,
+      params: CallAttachParams,
+      options?: CallSessionRequestOptions
+    ): Promise<CallCommandAccepted | CallCommandOutcome> => {
+      return this._callCommand(apiPath`/v1/calls/${callId}/attach`, params, options);
+    },
+
+    /**
+     * Put one party on hold. Accepted asynchronously, unless `wait` is set and
+     * the outcome is known in time.
+     */
+    hold: (
+      callId: string,
+      params: CallHoldParams,
+      options?: CallSessionRequestOptions
+    ): Promise<CallCommandAccepted | CallCommandOutcome> => {
+      return this._callCommand(apiPath`/v1/calls/${callId}/hold`, params, options);
+    },
+
+    /** End a hold placed with {@link hold}. Same outcome behaviour as `hold`. */
+    unhold: (
+      callId: string,
+      params: CallHoldParams,
+      options?: CallSessionRequestOptions
+    ): Promise<CallCommandAccepted | CallCommandOutcome> => {
+      return this._callCommand(apiPath`/v1/calls/${callId}/unhold`, params, options);
+    },
+
+    /** End a call in progress for both parties. Same outcome behaviour as `hold`. */
+    hangup: (
+      callId: string,
+      params?: CallHangupParams,
+      options?: CallSessionRequestOptions
+    ): Promise<CallCommandAccepted | CallCommandOutcome> => {
+      return this._callCommand(apiPath`/v1/calls/${callId}/hangup`, params ?? {}, options);
+    },
+
+    /**
+     * Join a party on this call to a party on another call of the account and
+     * hang up the two left behind: the last step of an attended transfer.
+     * Same outcome behaviour as `hold`.
+     */
+    bridge: (
+      callId: string,
+      params: CallBridgeParams,
+      options?: CallSessionRequestOptions
+    ): Promise<CallCommandAccepted | CallCommandOutcome> => {
+      return this._callCommand(apiPath`/v1/calls/${callId}/bridge`, params, options);
     },
 
     retrieveTranscript: (
@@ -6172,58 +6448,6 @@ export class DialStack {
         undefined,
         options
       );
-    },
-
-    /**
-     * Put one party of a call in progress on hold. The party's `hold` on the
-     * call's presence shows it once it takes effect, with source `api`; only
-     * {@link unhold} ends it.
-     */
-    hold: (
-      callId: string,
-      params: CallHoldParams,
-      options: RequestOptions & { dialstackAccount: string }
-    ): Promise<CallCommandAccepted> => {
-      return this._request('POST', `/v1/calls/${callId}/hold`, params, options);
-    },
-
-    /** End a hold placed through the API on one party of a call in progress. */
-    unhold: (
-      callId: string,
-      params: CallHoldParams,
-      options: RequestOptions & { dialstackAccount: string }
-    ): Promise<CallCommandAccepted> => {
-      return this._request('POST', `/v1/calls/${callId}/unhold`, params, options);
-    },
-
-    /** Hang up a call in progress. */
-    hangup: (
-      callId: string,
-      params: CallHangupParams | undefined,
-      options: RequestOptions & { dialstackAccount: string }
-    ): Promise<CallCommandAccepted> => {
-      return this._request('POST', `/v1/calls/${callId}/hangup`, params ?? {}, options);
-    },
-
-    /** Send one party of a call in progress to `to`, releasing the other. */
-    transfer: (
-      callId: string,
-      params: CallTransferParams,
-      options: RequestOptions & { dialstackAccount: string }
-    ): Promise<CallCommandAccepted> => {
-      return this._request('POST', `/v1/calls/${callId}/transfer`, params, options);
-    },
-
-    /**
-     * Join `party` on this call to `other.party` on another call in progress,
-     * and hang up the two parties left behind: the last step of a warm transfer.
-     */
-    bridge: (
-      callId: string,
-      params: CallBridgeParams,
-      options: RequestOptions & { dialstackAccount: string }
-    ): Promise<CallCommandAccepted> => {
-      return this._request('POST', `/v1/calls/${callId}/bridge`, params, options);
     },
 
     /**
@@ -7289,16 +7513,13 @@ export class DialStack {
       return this._request('POST', '/v1/schedules', params, options);
     },
 
-    retrieve: (
-      scheduleId: string,
-      options: RequestOptions & { dialstackAccount: string }
-    ): Promise<Schedule> => {
+    retrieve: (scheduleId: string, options?: CallSessionRequestOptions): Promise<Schedule> => {
       return this._request('GET', apiPath`/v1/schedules/${scheduleId}`, undefined, options);
     },
 
     list: (
-      params: ScheduleListParams | undefined,
-      options: RequestOptions & { dialstackAccount: string }
+      params?: ScheduleListParams,
+      options?: CallSessionRequestOptions
     ): PaginatedList<Schedule> => {
       const queryParams = new URLSearchParams();
       if (params?.limit !== undefined) queryParams.set('limit', String(params.limit));

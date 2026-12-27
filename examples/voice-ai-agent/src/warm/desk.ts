@@ -3,9 +3,7 @@
 // `decline`). One transfer per caller at a time, and one decision per consult.
 
 import { logger } from '../logger.js';
-import type { WarmRequest, WarmResult } from './warm.js';
-
-type Decision = 'commit' | 'abort';
+import type { Decision, WarmRequest, WarmResult } from './warm.js';
 
 export interface DeskDeps {
   run(req: WarmRequest): Promise<WarmResult>;

@@ -50,6 +50,7 @@ async function startRaw(extra: Record<string, unknown>) {
     accountId: 'acct_1',
     fromNumber: '+15550000001',
     toNumber: '+15550000002',
+    token: 'cst_1',
   });
   const stream = new FakeStream();
   const provider = new FakeProvider();
@@ -198,53 +199,47 @@ test('a short final part gets its own mark', async () => {
   ]);
 });
 
-test('a hand-back session tells the agent the transfer failed, without logging it', async () => {
+test('a transfer answers the tool at once, then tells the agent how it went', async () => {
   const callId = `call_${++n}`;
-  rememberCall(
-    callId,
-    { accountId: 'acct_1', fromNumber: '+15550000001', toNumber: '+15550000002' },
-    { handBackFrom: '1001' }
-  );
+  rememberCall(callId, {
+    accountId: 'acct_1',
+    fromNumber: '+15550000001',
+    toNumber: '+15550000002',
+    token: 'cst_1',
+  });
   const stream = new FakeStream();
   const provider = new FakeProvider() as FakeProvider & { texts: string[]; sendText?: unknown };
   provider.texts = [];
   provider.sendText = (t: string) => provider.texts.push(t);
-  runSession({
-    stream: stream as unknown as MediaStream,
-    makeProvider: () => provider as unknown as VoiceProvider,
-    transfer: async () => undefined,
-  });
-  stream.emit('begin', {
-    event: 'begin',
-    call_id: callId,
-    account_id: 'acct_1',
-    protocol_version: '2.2',
-  });
-  await new Promise((r) => setImmediate(r));
-  assert.equal(provider.texts.length, 1);
-  assert.match(provider.texts[0], /1001/);
-  assert.match(provider.texts[0], /didn't go through/);
-});
-
-test('a hand-back to a provider without sendText still starts the session', async () => {
-  const callId = `call_${++n}`;
-  rememberCall(
-    callId,
-    { accountId: 'acct_1', fromNumber: '+15550000001', toNumber: '+15550000002' },
-    { handBackFrom: '1001' }
-  );
-  const stream = new FakeStream();
-  runSession({
-    stream: stream as unknown as MediaStream,
-    makeProvider: () => new FakeProvider() as unknown as VoiceProvider,
-    transfer: async () => undefined,
-  });
-  stream.emit('begin', {
-    event: 'begin',
-    call_id: callId,
-    account_id: 'acct_1',
-    protocol_version: '2.2',
-  });
-  await new Promise((r) => setImmediate(r));
-  assert.equal(stream.closed, false);
+  const prev = process.env.TRANSFER_TARGET;
+  process.env.TRANSFER_TARGET = '1001';
+  try {
+    let settle: (m: string | undefined) => void = () => {};
+    const sentWith: string[] = [];
+    runSession({
+      stream: stream as unknown as MediaStream,
+      makeProvider: () => provider as unknown as VoiceProvider,
+      transfer: (_id, caller, target) => {
+        sentWith.push(`${caller.token} ${target}`);
+        return new Promise((r) => (settle = r));
+      },
+    });
+    stream.emit('begin', {
+      event: 'begin',
+      call_id: callId,
+      account_id: 'acct_1',
+      protocol_version: '2.2',
+    });
+    await new Promise((r) => setImmediate(r));
+    let answered: unknown = 'not yet';
+    provider.emit('transfer', {}, (err?: Error) => (answered = err));
+    assert.equal(answered, undefined);
+    assert.deepEqual(sentWith, ['cst_1 1001']);
+    settle("didn't go through");
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(provider.texts, ["didn't go through"]);
+  } finally {
+    if (prev === undefined) delete process.env.TRANSFER_TARGET;
+    else process.env.TRANSFER_TARGET = prev;
+  }
 });

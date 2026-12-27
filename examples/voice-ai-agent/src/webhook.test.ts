@@ -1,25 +1,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { CallerDetails } from './calls.js';
 import {
-  attachAction,
+  attachParams,
+  attachRelay,
+  type RelayDialStack,
   parseTransferMode,
   parseTransferTimeout,
-  transferActions,
+  transferMessage,
+  transferParams,
 } from './webhook.js';
 
-test('a supervised transfer, then the agent again, then hangup', () => {
-  assert.deepEqual(transferActions('wss://x/media', '1001', 45), [
-    { type: 'transfer', target: '1001', mode: 'supervised', timeout: 45 },
-    { type: 'attach', url: 'wss://x/media' },
-    { type: 'hangup' },
-  ]);
+test('a connected transfer tells the agent nothing', () => {
+  assert.equal(
+    transferMessage('1001', { command_id: 'cmd_1', result: 'succeeded', reason: null }),
+    undefined
+  );
 });
 
-test('TRANSFER_TIMEOUT defaults to 30 and is validated to 1-3600', () => {
+test('a failed transfer tells the agent the caller is still there', () => {
+  const m = transferMessage('1001', { command_id: 'cmd_1', result: 'failed', reason: 'no_answer' });
+  assert.match(m!, /1001 didn't go through/);
+});
+
+test('an unknown outcome (202) tells the agent not to transfer again', () => {
+  assert.match(transferMessage('1001', { command_id: 'cmd_1' })!, /not known.*do not transfer/);
+});
+
+test('TRANSFER_TIMEOUT defaults to 30 and is validated to 1-40', () => {
   assert.equal(parseTransferTimeout({}), 30);
-  assert.equal(parseTransferTimeout({ TRANSFER_TIMEOUT: '90' }), 90);
-  for (const bad of ['0', '3601', '-5', 'abc', '1.5', '']) {
+  assert.equal(parseTransferTimeout({ TRANSFER_TIMEOUT: '40' }), 40);
+  for (const bad of ['0', '41', '-5', 'abc', '1.5', '']) {
     if (bad === '') {
       assert.equal(parseTransferTimeout({ TRANSFER_TIMEOUT: bad }), 30);
       continue;
@@ -28,12 +40,20 @@ test('TRANSFER_TIMEOUT defaults to 30 and is validated to 1-3600', () => {
   }
 });
 
-test('a blind transfer hands the caller off for good; the agent returns only if it is refused', () => {
-  assert.deepEqual(transferActions('wss://x/media', '1001', 45, 'blind'), [
-    { type: 'transfer', target: '1001', mode: 'blind' },
-    { type: 'attach', url: 'wss://x/media' },
-    { type: 'hangup' },
-  ]);
+test('a blind transfer hands the caller off for good; supervised waits on the target', () => {
+  assert.deepEqual(transferParams('1001', 30, 'blind'), {
+    to: '1001',
+    party: 'caller',
+    mode: 'blind',
+    wait: true,
+  });
+  assert.deepEqual(transferParams('1001', 30, 'supervised'), {
+    to: '1001',
+    party: 'caller',
+    mode: 'supervised',
+    timeout: 30,
+    wait: true,
+  });
 });
 
 test('TRANSFER_MODE defaults to supervised and is validated', () => {
@@ -44,10 +64,60 @@ test('TRANSFER_MODE defaults to supervised and is validated', () => {
   assert.throws(() => parseTransferMode({ TRANSFER_MODE: 'warm' }), /TRANSFER_MODE/);
 });
 
-test('every attach of a transfer carries the stream_auth_token', () => {
+test('the attach binds the session and carries the stream_auth_token', () => {
   const tok = 'a'.repeat(32);
-  const actions = transferActions('wss://x/media', '1001', 45, 'supervised', tok);
-  assert.deepEqual(actions[1], { type: 'attach', url: 'wss://x/media', stream_auth_token: tok });
-  assert.deepEqual(attachAction('wss://x/media', tok), actions[1]);
-  assert.deepEqual(attachAction('wss://x/media'), { type: 'attach', url: 'wss://x/media' });
+  assert.deepEqual(attachParams('wss://x/media', 'cs_1', tok), {
+    url: 'wss://x/media',
+    call_session: 'cs_1',
+    stream_auth_token: tok,
+  });
+  assert.deepEqual(attachParams('wss://x/media', 'cs_1'), {
+    url: 'wss://x/media',
+    call_session: 'cs_1',
+  });
+});
+
+const relayCall = {
+  callId: 'call_1',
+  accountId: 'acct_1',
+  fromNumber: '+15550001111',
+  toNumber: '+15550002222',
+};
+
+function fakeRelayDialStack(opts: { failMint?: boolean } = {}) {
+  const sent: string[] = [];
+  const remembered: CallerDetails[] = [];
+  const ds: RelayDialStack = {
+    mintSession: async (c) => {
+      sent.push(`mint ${c.callId} ${c.accountId}`);
+      if (opts.failMint) throw new Error('503');
+      return { id: 'call_sess_1', token: 'cst_secret' };
+    },
+    attach: async (c, callSession) => {
+      sent.push(`attach ${c.callId} ${callSession}`);
+    },
+    hangup: async (c) => {
+      sent.push(`hangup ${c.callId}`);
+    },
+  };
+  return {
+    ds,
+    sent,
+    remember: (_: string, d: CallerDetails) => void remembered.push(d),
+    remembered,
+  };
+}
+
+test('the relay agent attaches with the session it minted', async () => {
+  const f = fakeRelayDialStack();
+  await attachRelay(relayCall, f.ds, f.remember);
+  assert.deepEqual(f.sent, ['mint call_1 acct_1', 'attach call_1 call_sess_1']);
+  assert.equal(f.remembered[0].token, 'cst_secret');
+});
+
+test('a failed mint hangs up rather than leave the caller on hold', async () => {
+  const f = fakeRelayDialStack({ failMint: true });
+  await attachRelay(relayCall, f.ds, f.remember);
+  assert.deepEqual(f.sent, ['mint call_1 acct_1', 'hangup call_1']);
+  assert.equal(f.remembered.length, 0);
 });

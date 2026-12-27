@@ -1,9 +1,6 @@
 // HTTP + WebSocket server.
 //
 //   POST /webhook  — DialStack Voice App webhook (HMAC-verified).
-//   POST /events   — the account webhook (HMAC-verified): command outcomes and
-//                    call events, for warm transfer. Served only with
-//                    WEBHOOK_ENDPOINT_SECRET.
 //   GET  /media    — DialStack opens this when it processes our `attach`
 //                    action; one connection per call, authenticated by the
 //                    stream_auth_token we sent with it. Not served for Retell,
@@ -15,7 +12,12 @@ import express from 'express';
 import { WebSocketServer } from 'ws';
 import { MediaStream } from '@dialstack/sdk-server';
 import { logger } from './logger.js';
-import { makeTransfer, makeWebhookHandler, type WebhookConfig } from './webhook.js';
+import {
+  makeTransfer,
+  makeWebhookHandler,
+  transferMessage,
+  type WebhookConfig,
+} from './webhook.js';
 import { runSession } from './session.js';
 import type { VoiceProvider } from './providers/provider.js';
 import { bearerMatches } from './media-auth.js';
@@ -27,12 +29,8 @@ export interface ServerOptions {
   /** Absent when calls are handed off over SIP (Retell): no /media then. */
   makeProvider?: (role: ProviderRole) => VoiceProvider;
   warm?: {
-    /** Signing secret of the account webhook on /events. Unset, warm transfer is off. */
-    webhookEndpointSecret?: string;
     /** The provider takes text turns and has an agent for the briefing. */
     canBrief: boolean;
-    /** Bound on each wait of a warm transfer, the consult's ring included. */
-    timeoutMs: number;
     traceAudio?: boolean;
   };
 }
@@ -52,18 +50,13 @@ export function startServer(opts: ServerOptions): http.Server {
   const relay = opts.makeProvider
     ? makeWarmRelay({
         apiBase: opts.webhook.apiBase,
-        apiKey: opts.webhook.apiKey,
         mediaWsUrl: opts.webhook.mediaWsUrl,
         mediaAuthToken: opts.webhook.mediaAuthToken,
         makeProvider: opts.makeProvider,
         canBrief: false,
-        timeoutMs: 45_000,
         ...opts.warm,
       })
     : undefined;
-  if (relay?.eventsHandler) {
-    app.post('/events', express.raw({ type: 'application/json' }), relay.eventsHandler);
-  }
   if (relay) {
     if (relay.disabledReason) log.info({ reason: relay.disabledReason }, 'warm transfer is off');
     else log.info('warm transfer is on');
@@ -92,9 +85,12 @@ export function startServer(opts: ServerOptions): http.Server {
     const stream = new MediaStream(ws);
     runSession({
       stream,
-      makeProvider: (call) => relay!.providerFor(call),
-      transfer: (callId, caller, target) =>
-        relay!.guardTransfer(callId, () => transfer(callId, caller, target)),
+      makeProvider: (call, caller) => relay!.providerFor(call, caller),
+      transfer: async (callId, caller, target) =>
+        transferMessage(
+          target,
+          await relay!.guardTransfer(callId, () => transfer(callId, caller, target))
+        ),
     });
   });
 

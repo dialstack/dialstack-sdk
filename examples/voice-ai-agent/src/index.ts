@@ -21,7 +21,7 @@ import { parseStreamAuthToken } from './media-auth.js';
 import { parseTransferMode } from './webhook.js';
 import { allowList } from './transfer-target.js';
 import { OPENAI_BRIEF_ROLE, openAICallerRole } from './warm/openai-roles.js';
-import { parseWarmTimeout, type ProviderRole } from './warm/relay.js';
+import type { ProviderRole } from './warm/relay.js';
 
 function main(): void {
   const { values } = parseArgs({
@@ -58,11 +58,10 @@ function main(): void {
         }
       : undefined;
 
-  const warmSecret = process.env.WEBHOOK_ENDPOINT_SECRET || undefined;
   const { makeProvider, canBrief } =
     provider === 'retell'
       ? { makeProvider: undefined, canBrief: false }
-      : providerFactory(provider, !!warmSecret);
+      : providerFactory(provider);
 
   startServer({
     port,
@@ -77,9 +76,7 @@ function main(): void {
     },
     makeProvider,
     warm: {
-      webhookEndpointSecret: warmSecret,
       canBrief,
-      timeoutMs: attempt(() => parseWarmTimeout(process.env), 'WARM_TIMEOUT'),
       traceAudio: process.env.AUDIO_TRACE === 'true',
     },
   });
@@ -100,7 +97,7 @@ interface ProviderFactory {
   canBrief: boolean;
 }
 
-function providerFactory(name: Exclude<ProviderName, 'retell'>, warm: boolean): ProviderFactory {
+function providerFactory(name: Exclude<ProviderName, 'retell'>): ProviderFactory {
   if (name === 'elevenlabs') {
     const apiKey = required('ELEVENLABS_API_KEY');
     const agentId = required('ELEVENLABS_AGENT_ID');
@@ -126,7 +123,7 @@ function providerFactory(name: Exclude<ProviderName, 'retell'>, warm: boolean): 
     const hasTarget = !!(process.env.TRANSFER_TARGET || process.env.TRANSFER_EXTENSIONS);
     // A warm transfer dials an allow-listed extension, never TRANSFER_TARGET.
     const hasExtension = !!process.env.TRANSFER_EXTENSIONS;
-    const warmTool = warm && hasExtension;
+    const warmTool = hasExtension;
     // OpenAI keeps no agent on its side: both roles' instructions and tools are set here.
     return {
       canBrief: true,
@@ -137,14 +134,14 @@ function providerFactory(name: Exclude<ProviderName, 'retell'>, warm: boolean): 
           voice,
           // The brief and the hand-back are built from the transcripts.
           transcribe: warmTool,
-          ...(role === 'brief' && warm
+          ...(role === 'brief'
             ? OPENAI_BRIEF_ROLE
             : openAICallerRole({
-              instructions,
-              transfer: hasTarget,
-              warm: warmTool,
-              extensions: allowList(process.env.TRANSFER_EXTENSIONS),
-            })),
+                instructions,
+                transfer: hasTarget,
+                warm: warmTool,
+                extensions: allowList(process.env.TRANSFER_EXTENSIONS),
+              })),
         }),
     };
   }
@@ -205,7 +202,7 @@ function printUsage(): void {
     `Usage: voice-ai-agent --provider <elevenlabs|gemini|openai|telnyx|vapi|retell> [--port 8080]\n\n` +
       `Required env vars (see .env.example):\n` +
       `  PUBLIC_URL, DIALSTACK_API_KEY, VOICE_APP_WEBHOOK_SECRET\n` +
-      `Optional, for warm transfer: WEBHOOK_ENDPOINT_SECRET, and a briefing agent\n` +
+      `Optional, for warm transfer: a briefing agent\n` +
       `  (ELEVENLABS_BRIEF_AGENT_ID or TELNYX_BRIEF_ASSISTANT_ID; OpenAI needs none)\n` +
       `  ElevenLabs: ELEVENLABS_API_KEY, ELEVENLABS_AGENT_ID\n` +
       `  Gemini:     GEMINI_API_KEY   (or GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_PROJECT)\n` +

@@ -58,8 +58,13 @@ export function supportsProtocol(version: unknown): boolean {
 export interface SessionOptions {
   stream: MediaStream;
   /** Called once the call is known, so a provider can be chosen per call. */
-  makeProvider: (call: CallInfo) => VoiceProvider;
-  transfer: (callId: string, caller: CallerDetails, target: string) => Promise<unknown>;
+  /** `caller` is the verified webhook's details for the call, its token included. */
+  makeProvider: (call: CallInfo, caller: CallerDetails) => VoiceProvider;
+  /**
+   * Transfers the caller and resolves once the outcome is known: undefined
+   * when they were connected, otherwise what to tell the agent.
+   */
+  transfer: (callId: string, caller: CallerDetails, target: string) => Promise<string | undefined>;
 }
 
 export function runSession({ stream, makeProvider, transfer }: SessionOptions): void {
@@ -106,13 +111,14 @@ export function runSession({ stream, makeProvider, transfer }: SessionOptions): 
       fromNumber: call.fromNumber,
       toNumber: call.toNumber,
     };
-    provider = makeProvider(info);
+    provider = makeProvider(info, call);
 
     provider.on('audio', (ulaw, meta) => forwardProviderAudio(ulaw, meta));
     provider.on('interrupt', () => clearProviderAudio());
     provider.on('transfer', (args, done) => {
-      // DialStack closes this media socket once the transfer starts. If nobody
-      // takes the call it reopens one, as a new hand-back session.
+      // The agent stays on the call while the target rings. If someone takes
+      // the call, DialStack closes this media socket; if not, the caller is
+      // back here and the agent is told so.
       const resolved = resolveTransferTarget(args, process.env);
       if ('error' in resolved) {
         // The arguments are model-written from what the caller said, which stays
@@ -123,11 +129,16 @@ export function runSession({ stream, makeProvider, transfer }: SessionOptions): 
       }
       const { target } = resolved;
       log.info({ target }, 'transferring the caller');
+      // Answered now: the outcome can take the whole transfer timeout, longer
+      // than a vendor waits for a tool.
+      done();
       transfer(begin.call_id, call, target).then(
-        () => done(),
+        (message) => message && tellAgent(message),
         (err: unknown) => {
           log.error({ err }, 'transfer failed');
-          done(err instanceof Error ? err : new Error(String(err)));
+          tellAgent(
+            `The transfer to ${target} could not be placed, and the caller is still with you. Apologise and keep helping.`
+          );
         }
       );
     });
@@ -149,18 +160,13 @@ export function runSession({ stream, makeProvider, transfer }: SessionOptions): 
       closeAll('provider connect failed');
       return;
     }
-
-    if (call.handBackFrom !== undefined) {
-      // Only the target, which we chose: no model-written or caller content.
-      if (provider.sendText) {
-        provider.sendText(
-          `The transfer to ${call.handBackFrom} didn't go through, and the caller is back with you. Tell the caller, and offer to help or take a message.`
-        );
-      } else {
-        log.warn('provider cannot take text turns; the agent is not told the transfer failed');
-      }
-    }
   });
+
+  function tellAgent(text: string): void {
+    // Only text we wrote: no model-written or caller content.
+    if (provider?.sendText) provider.sendText(text);
+    else log.warn('provider cannot take text turns; the agent is not told how the transfer went');
+  }
 
   stream.on('audio', (event: MediaStreamAudioEvent) => {
     if (!provider) return;

@@ -6,56 +6,35 @@
 //   - the tools: the caller's agent starts a transfer (`warm_transfer`), the
 //     briefing agent decides it (`accept` / `decline`), each refused on the
 //     other's session.
-//   - `eventsHandler`: the account webhook (POST /events), where command
-//     outcomes and call events arrive.
 //   - `guardTransfer`: keeps `transfer_to_human` and a warm transfer from
 //     racing for the same caller, and a consult from being transferred.
 //
-// Warm transfer is on only with an account webhook secret and a briefing
-// agent. Without them `warm_transfer` is refused with a clear error and
+// Every command goes with the caller's call session token, and its outcome
+// comes back in the response. Warm transfer is on only with a briefing agent.
+// Without one `warm_transfer` is refused with a clear error and
 // `transfer_to_human` works as before.
 
-import type { Request, Response } from 'express';
-
-import { rememberCall } from '../calls.js';
+import { rememberCall, type CallerDetails } from '../calls.js';
 import { logger } from '../logger.js';
 import type { CallInfo, VoiceProvider } from '../providers/provider.js';
 import { resolveTransferTarget, TransferRefused } from '../transfer-target.js';
+import type { TransferAnswer } from '../webhook.js';
 import { traceAudio } from './audio-trace.js';
 import { handBackFor, makeBriefing } from './brief.js';
 import { boundedSet } from './bounded-set.js';
 import { makeControlClient, requestDidNothing, type ControlClient } from './control.js';
 import { makeWarmDesk } from './desk.js';
-import { makeCallEvents, makeEventsHandler } from './events.js';
 import { makeHoldGate } from './hold-gate.js';
 import { warmTransfer, type WarmRequest, type WarmResult } from './warm.js';
 
 export type ProviderRole = 'caller' | 'brief';
 
-const DEFAULT_WARM_TIMEOUT_S = 45;
-
-/** `WARM_TIMEOUT` in seconds (1-3600), as the milliseconds a warm transfer's waits are bounded by; unset is 45. */
-export function parseWarmTimeout(env: Record<string, string | undefined>): number {
-  const raw = env.WARM_TIMEOUT;
-  if (raw === undefined || raw === '') return DEFAULT_WARM_TIMEOUT_S * 1000;
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > 3600) {
-    throw new Error(`WARM_TIMEOUT must be a whole number of seconds from 1 to 3600, got "${raw}"`);
-  }
-  return n * 1000;
-}
-
 export interface WarmRelayConfig {
   apiBase: string;
-  apiKey: string;
   /** Public wss:// URL of the relay's /media endpoint: the consult's audio goes there too. */
   mediaWsUrl: string;
   /** Sent with the consult's attach as `stream_auth_token`. */
   mediaAuthToken?: string;
-  /** Signing secret of the account webhook on /events. Unset, warm transfer is off. */
-  webhookEndpointSecret?: string;
-  /** Bound on each wait of a warm transfer, the consult's ring included. */
-  timeoutMs: number;
   /** A provider for the caller's agent, or for the agent that briefs a consult. */
   makeProvider: (role: ProviderRole) => VoiceProvider;
   /** The provider takes text turns and has an agent for the briefing. */
@@ -82,22 +61,18 @@ const NEEDS_EXTENSION =
 export function makeWarmRelay(cfg: WarmRelayConfig) {
   const log = logger.child({ component: 'warm' });
   const env = cfg.env ?? process.env;
-  const disabledReason = !cfg.webhookEndpointSecret
-    ? 'WEBHOOK_ENDPOINT_SECRET is not set'
-    : !cfg.canBrief
-      ? 'no briefing agent is configured for this provider'
-      : undefined;
+  const disabledReason = !cfg.canBrief
+    ? 'no briefing agent is configured for this provider'
+    : undefined;
   const control = cfg.control ?? makeControlClient(cfg);
-  const events = makeCallEvents();
   const briefing = makeBriefing();
   const gate = makeHoldGate();
-  // Callers that started a warm transfer, with what the webhook told us about them.
-  const callers = new Map<string, CallInfo>();
+  // Callers that started a warm transfer, with their call session.
+  const callers = new Map<string, CallInfo & { token: string }>();
   // Caller sessions that are up, for the hand-back after a declined consult.
   const live = new Map<string, Session>();
-  // Calls with a `transfer_to_human` in flight: until the call comes back
-  // (a new session) or ends. Only outcome webhooks clear it, and they need the
-  // secret: bounded.
+  // Calls with a `transfer_to_human` in flight: until its outcome is known,
+  // or, when it is unknown, until the caller's session closes. Bounded.
   const transferring = boundedSet(1000);
 
   const runWarm = (req: WarmRequest): Promise<WarmResult> => {
@@ -107,7 +82,7 @@ export function makeWarmRelay(cfg: WarmRelayConfig) {
       {
         control: {
           createCall: control.createCall,
-          verb: (call, account, verb, body) => {
+          verb: (call, token, verb, body) => {
             if (verb === 'hold' && call === req.caller) gate.mute(call);
             if (verb === 'attach' && call !== req.caller) {
               // The media socket is accepted only for a call we remembered, and
@@ -117,18 +92,18 @@ export function makeWarmRelay(cfg: WarmRelayConfig) {
                 accountId: info.accountId,
                 fromNumber: info.fromNumber ?? '',
                 toNumber: info.toNumber ?? '',
+                // A consult is never transferred, so its briefing holds no token.
+                token: '',
               });
               briefing.consult(call, req.caller);
               desk.expect(call, req.caller);
             }
-            return control.verb(call, account, verb, body);
+            return control.verb(call, token, verb, body);
           },
         },
-        events,
-        account: info.accountId,
+        token: info.token,
         consultMediaUrl: cfg.mediaWsUrl,
         consultStreamAuthToken: cfg.mediaAuthToken,
-        timeoutMs: cfg.timeoutMs,
       },
       req
     ).finally(() => gate.unmute(req.caller));
@@ -166,7 +141,7 @@ export function makeWarmRelay(cfg: WarmRelayConfig) {
   const desk = makeWarmDesk({ run: runWarm, onDone: handBack });
 
   const callerTool = (
-    info: CallInfo,
+    info: CallInfo & { token: string },
     name: string,
     args: Record<string, unknown>,
     reply: Reply
@@ -216,41 +191,40 @@ export function makeWarmRelay(cfg: WarmRelayConfig) {
     reply(ok ? { result: 'Done.' } : { error: 'There is no transfer waiting for an answer.' });
   };
 
-  const handleEvents = cfg.webhookEndpointSecret
-    ? makeEventsHandler(cfg.webhookEndpointSecret, events, (call) => {
-        callers.delete(call);
-        transferring.delete(call);
-        briefing.forget(call);
-        desk.callEnded(call);
-      })
-    : undefined;
+  // The caller's media session closed: its call is gone or handed on, and
+  // nothing of its transfers can still happen here.
+  const callerGone = (call: string) => {
+    callers.delete(call);
+    transferring.delete(call);
+    briefing.forget(call);
+    desk.callEnded(call);
+  };
 
   return {
     /** Why warm transfer is off, if it is. */
     disabledReason,
 
-    /** Express handler for the account webhook; absent without a secret. */
-    eventsHandler: handleEvents
-      ? (req: Request, res: Response): void => {
-          const signature = String(req.header('x-dialstack-signature') ?? '');
-          res.status(handleEvents(req.body as Buffer, signature)).end();
-        }
-      : undefined,
-
-    /** The agent for a media socket: the caller's, or the briefing one for a consult. */
-    providerFor(info: CallInfo): VoiceProvider {
+    /**
+     * The agent for a media socket: the caller's, or the briefing one for a
+     * consult. `caller` is what the verified webhook gave for the call; its
+     * token stays here, never reaching the provider.
+     */
+    providerFor(info: CallInfo, caller: CallerDetails): VoiceProvider {
       const role: ProviderRole = briefing.callerOf(info.callId) === undefined ? 'caller' : 'brief';
       // A caller's call coming back after a transfer that didn't land.
       if (role === 'caller') transferring.delete(info.callId);
       const p = cfg.makeProvider(role) as Session;
       p.on('tool', (name, args, reply) =>
-        role === 'caller' ? callerTool(info, name, args, reply) : briefTool(info, name, args, reply)
+        role === 'caller'
+          ? callerTool({ ...info, token: caller.token }, name, args, reply)
+          : briefTool(info, name, args, reply)
       );
       const connect = p.connect.bind(p);
       // A briefing that dies before the colleague decides must not leave the
-      // caller on hold until the decision timeout: settle it as a decline.
+      // caller on hold until the decision timeout, nor the colleague on a
+      // silent call: the colleague's call is hung up, then the caller unheld.
       const abandon = (why: string) => {
-        if (role === 'brief' && desk.decide(info.callId, 'abort'))
+        if (role === 'brief' && desk.decide(info.callId, 'ended'))
           log.warn({ call_id: info.callId, why }, 'briefing session lost before a decision');
       };
       if (role === 'brief') p.on('close', () => abandon('closed'));
@@ -271,8 +245,10 @@ export function makeWarmRelay(cfg: WarmRelayConfig) {
         if (role === 'caller' || caller === undefined) {
           live.set(call.callId, p);
           p.on('close', () => {
-            if (live.get(call.callId) === p) live.delete(call.callId);
+            if (live.get(call.callId) !== p) return;
+            live.delete(call.callId);
             if (!desk.busy(call.callId)) briefing.drop(call.callId);
+            callerGone(call.callId);
           });
           return;
         }
@@ -292,23 +268,31 @@ export function makeWarmRelay(cfg: WarmRelayConfig) {
      * Runs a transfer_to_human, unless it would race a warm transfer for the
      * same caller or the call is a consult, which is never transferred.
      */
-    guardTransfer<T>(callId: string, run: () => Promise<T>): Promise<T> {
+    guardTransfer(callId: string, run: () => Promise<TransferAnswer>): Promise<TransferAnswer> {
       if (briefing.callerOf(callId) !== undefined)
         return Promise.reject(new TransferRefused('A consult cannot be transferred.'));
       if (desk.busy(callId))
         return Promise.reject(
           new TransferRefused('A warm transfer is under way for this caller. Wait for its result.')
         );
-      // A second update would replace the first transfer's actions mid-ring.
+      // A second transfer could move a caller the first already connected.
       if (transferring.has(callId)) return Promise.reject(new TransferRefused(IN_PROGRESS.error));
       transferring.add(callId);
-      return run().catch((err: unknown) => {
-        // A 4xx, or a connection that failed before anything was sent, proves the
-        // update did nothing. A timeout or a 5xx may have started the transfer,
-        // so the guard stays until the call comes back.
-        if (requestDidNothing(err)) transferring.delete(callId);
-        throw err;
-      });
+      return run().then(
+        (answer) => {
+          // No result is a `202`: that transfer may still connect, so the guard
+          // stays.
+          if (answer.result !== undefined) transferring.delete(callId);
+          return answer;
+        },
+        (err: unknown) => {
+          // A 4xx, or a connection that failed before anything was sent, proves
+          // the transfer did nothing. A timeout or a 5xx may have started it, so
+          // the guard stays until the caller's session closes.
+          if (requestDidNothing(err)) transferring.delete(callId);
+          throw err;
+        }
+      );
     },
   };
 }

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { makeWarmDesk } from './desk.js';
-import type { WarmRequest, WarmResult } from './warm.js';
+import type { Decision, WarmRequest, WarmResult } from './warm.js';
 
 // A run that waits to be decided on consult K1, like warmTransfer does once K1 is briefed.
 function harness(
-  after: (decision: 'commit' | 'abort') => WarmResult = (d) => ({
+  after: (decision: Decision) => WarmResult = (d) => ({
     result: d === 'commit' ? 'committed' : 'aborted',
     consult: 'K1',
   })

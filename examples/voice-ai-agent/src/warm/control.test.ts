@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 
-import { makeControlClient } from './control.js';
+import { connectionNeverMade, makeControlClient, requestDidNothing } from './control.js';
 
 async function stub(status: number, body: string) {
   const seen: {
@@ -27,53 +27,66 @@ async function stub(status: number, body: string) {
   return { base, seen, close: () => server.close() };
 }
 
-test('a command posts to its verb and returns its command id', async () => {
-  const s = await stub(202, '{"command_id":"cmd_1"}');
+test('a command posts to its verb with the session token and wait, and returns its outcome', async () => {
+  const s = await stub(200, '{"command_id":"cmd_1","result":"succeeded","reason":null}');
   try {
-    const c = makeControlClient({ apiBase: s.base, apiKey: 'sk_test_x' });
-    const r = await c.verb('call_1', 'acct_1', 'hold', { party: 'caller' });
-    assert.deepEqual(r, { command_id: 'cmd_1' });
+    const c = makeControlClient({ apiBase: s.base });
+    const r = await c.verb('call_1', 'cst_1', 'hold', { party: 'caller' });
+    assert.deepEqual(r, { command_id: 'cmd_1', result: 'succeeded', reason: null });
     assert.equal(s.seen.method, 'POST');
     assert.equal(s.seen.url, '/v1/calls/call_1/hold');
-    assert.equal(s.seen.headers?.authorization, 'Bearer sk_test_x');
-    assert.equal(s.seen.headers?.['dialstack-account'], 'acct_1');
-    assert.deepEqual(JSON.parse(s.seen.body ?? ''), { party: 'caller' });
+    assert.equal(s.seen.headers?.authorization, 'Bearer cst_1');
+    assert.equal(s.seen.headers?.['dialstack-account'], undefined, "the account is the session's");
+    assert.deepEqual(JSON.parse(s.seen.body ?? ''), { party: 'caller', wait: true });
   } finally {
     s.close();
   }
 });
 
-test('a created call posts to /v1/calls beside the caller', async () => {
-  const s = await stub(202, '{"command_id":"cmd_2"}');
+test('a 202 is an unknown outcome: only its command id', async () => {
+  const s = await stub(202, '{"command_id":"cmd_1"}');
   try {
-    const c = makeControlClient({ apiBase: s.base, apiKey: 'k' });
-    await c.createCall('acct_1', { type: 'direct', to: '1003', related_call: 'call_1' });
+    const c = makeControlClient({ apiBase: s.base });
+    assert.deepEqual(await c.verb('call_1', 'cst_1', 'hangup', {}), { command_id: 'cmd_1' });
+  } finally {
+    s.close();
+  }
+});
+
+test('a created call posts to /v1/calls beside the caller, and names the placed call', async () => {
+  const s = await stub(200, '{"command_id":"cmd_2","result":"succeeded","reason":null,"call":"K"}');
+  try {
+    const c = makeControlClient({ apiBase: s.base });
+    const r = await c.createCall('cst_1', { type: 'direct', to: '1003', related_call: 'call_1' });
+    assert.equal(r.call, 'K');
     assert.equal(s.seen.url, '/v1/calls');
     assert.deepEqual(JSON.parse(s.seen.body ?? ''), {
       type: 'direct',
       to: '1003',
       related_call: 'call_1',
+      wait: true,
     });
   } finally {
     s.close();
   }
 });
 
-test('a non-2xx answer throws with its status and body', async () => {
-  const s = await stub(400, '{"error":{"message":"bad to"}}');
-  try {
-    const c = makeControlClient({ apiBase: s.base, apiKey: 'k' });
-    await assert.rejects(c.verb('call_1', 'acct_1', 'unhold', {}), /400.*bad to/);
-  } finally {
-    s.close();
-  }
-});
+async function failure(run: Promise<unknown>): Promise<Error & { statusCode?: number }> {
+  return run.then(
+    () => assert.fail('the command should have thrown'),
+    (err) => err
+  );
+}
 
-test('a 2xx without a command_id throws, naming the verb', async () => {
-  const s = await stub(202, '{}');
+test('a refusal throws its status and message, and did nothing', async () => {
+  const s = await stub(409, '{"error":"Call is not active"}');
   try {
-    const c = makeControlClient({ apiBase: s.base, apiKey: 'k' });
-    await assert.rejects(c.verb('call_1', 'acct_1', 'bridge', {}), /bridge.*no command_id/);
+    const c = makeControlClient({ apiBase: s.base });
+    const err = await failure(c.verb('call_1', 'cst_1', 'unhold', { party: 'caller' }));
+    assert.equal(err.statusCode, 409);
+    assert.match(err.message, /Call is not active/);
+    assert.ok(requestDidNothing(err));
+    assert.ok(!connectionNeverMade(err));
   } finally {
     s.close();
   }
@@ -82,10 +95,40 @@ test('a 2xx without a command_id throws, naming the verb', async () => {
 test('a server error is not retried: the command may already have run', async () => {
   const s = await stub(503, '{}');
   try {
-    const c = makeControlClient({ apiBase: s.base, apiKey: 'k' });
-    await assert.rejects(c.verb('call_1', 'acct_1', 'hangup', {}), /503/);
+    const c = makeControlClient({ apiBase: s.base });
+    const err = await failure(c.verb('call_1', 'cst_1', 'hangup', {}));
+    assert.equal(err.statusCode, 503);
+    assert.ok(!requestDidNothing(err));
     assert.equal(s.seen.count, 1);
   } finally {
     s.close();
   }
+});
+
+test('a connection dropped before the answer is not retried: the command may have run', async () => {
+  let count = 0;
+  const server = http.createServer((req) => {
+    count++;
+    req.socket.destroy();
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const c = makeControlClient({
+      apiBase: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    });
+    const err = await failure(c.verb('call_1', 'cst_1', 'hangup', {}));
+    assert.ok(!requestDidNothing(err));
+    assert.equal(count, 1);
+  } finally {
+    server.close();
+  }
+});
+
+test('a connection never made did nothing', async () => {
+  const s = await stub(200, '{}');
+  s.close(); // stops listening at once
+  const c = makeControlClient({ apiBase: s.base });
+  const err = await failure(c.verb('call_1', 'cst_1', 'hangup', {}));
+  assert.ok(connectionNeverMade(err));
+  assert.ok(requestDidNothing(err));
 });
