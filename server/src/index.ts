@@ -2634,6 +2634,32 @@ export interface TranscriptionModelOption {
 }
 
 /**
+ * Features that DialStack turns on per platform, for the mode of the key used:
+ * a live key reports what live accounts can do, a test key what sandbox
+ * accounts can.
+ */
+export interface PlatformCapabilities {
+  /**
+   * Listeners can include a transcript. With a live key, this also needs
+   * billing to be active for the platform. It stays true when the monthly
+   * sandbox credit is used up.
+   */
+  live_transcription: boolean;
+  /** Toll-free numbers can be searched for, ordered and ported in. */
+  toll_free_numbers: boolean;
+  /** Accounts whose `country` is `CA` can be created. */
+  canadian_accounts: boolean;
+}
+
+/** Your own platform and what it can use. */
+export interface Platform {
+  object: 'platform';
+  id: string;
+  name: string | null;
+  capabilities: PlatformCapabilities;
+}
+
+/**
  * A live transcription model a listener can ask for and what restricts its
  * use. What it costs is its line in `prices`.
  */
@@ -5662,10 +5688,15 @@ export class DialStack {
   };
 
   /**
-   * The Rate Table: the live transcription models a listener can ask for,
-   * their prices, HIPAA eligibility and retirement. The same for every
-   * platform.
+   * Your own platform. Read its `capabilities` to show whether a feature is
+   * available without trying it first.
    */
+  platform = {
+    retrieve: (options?: RequestOptions): Promise<Platform> => {
+      return this._request('GET', '/v1/platform', undefined, options);
+    },
+  };
+
   /**
    * The Rate Table: everything the platform is billed for by use, one line per
    * thing used, with its price now and the changes posted for it.
@@ -5692,6 +5723,10 @@ export class DialStack {
     },
   };
 
+  /**
+   * The live transcription models a listener can ask for, and which a HIPAA
+   * account can use. The same for every platform.
+   */
   transcriptionModels = {
     list: (
       params?: TranscriptionModelListParams,
