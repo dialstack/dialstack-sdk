@@ -4024,7 +4024,11 @@ export type QueueTimeout =
  * feature; clearing it disables.
  */
 export interface QueueCallbackConfig {
-  /** Seconds after queue entry before offering a press-1 callback (0-3600). */
+  /**
+   * Seconds after queue entry before offering a press-1 callback (0-3600). An
+   * offer that comes due while a prompt is playing follows that prompt, or cuts
+   * it short when the maximum wait would otherwise run out first.
+   */
   offer_after_seconds: number;
   /**
    * Queue-specific callback outbound caller ID DID. When null, callbacks use
@@ -4095,7 +4099,10 @@ export interface Queue {
    * `periodic_prompt_frequency_seconds`. Null when the queue has none.
    */
   periodic_prompt_clip: string | null;
-  /** Seconds between plays of `periodic_prompt_clip` (10-600). */
+  /**
+   * Seconds between plays of `periodic_prompt_clip`, from the end of one play
+   * to the start of the next (10-600).
+   */
   periodic_prompt_frequency_seconds: number;
   /**
    * The first members of the queue, always embedded and capped at 10. Use
@@ -4146,7 +4153,10 @@ export interface QueueCreateParams {
   entry_prompt_clip?: string | null;
   /** Audio clip (`aud_...`) replayed to waiting callers. */
   periodic_prompt_clip?: string | null;
-  /** Seconds between plays of `periodic_prompt_clip` (10-600; default 60). */
+  /**
+   * Seconds between plays of `periodic_prompt_clip`, from the end of one play
+   * to the start of the next (10-600; default 60).
+   */
   periodic_prompt_frequency_seconds?: number;
 }
 
@@ -4184,7 +4194,10 @@ export interface QueueUpdateParams {
    * prompt; omit to leave unchanged.
    */
   periodic_prompt_clip?: string | null;
-  /** Seconds between plays of `periodic_prompt_clip` (10-600). */
+  /**
+   * Seconds between plays of `periodic_prompt_clip`, from the end of one play
+   * to the start of the next (10-600).
+   */
   periodic_prompt_frequency_seconds?: number;
 }
 
