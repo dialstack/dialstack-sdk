@@ -83,7 +83,10 @@ describe('ExternalDialConfigPanel', () => {
     // Verified valid under both libphonenumber-js and the Go phonenumbers the
     // outbound dial policy uses, so what this panel accepts is what the server
     // will actually dial.
-    expect(onConfigChange).toHaveBeenLastCalledWith({ phone_number: `+1${digits}` });
+    expect(onConfigChange).toHaveBeenLastCalledWith({
+      target: `+1${digits}`,
+      phone_number: `+1${digits}`,
+    });
   });
 
   it('still commits an ordinary assignable number', () => {
@@ -91,7 +94,10 @@ describe('ExternalDialConfigPanel', () => {
 
     enter(input, '8013625400');
 
-    expect(onConfigChange).toHaveBeenCalledWith({ phone_number: '+18013625400' });
+    expect(onConfigChange).toHaveBeenCalledWith({
+      target: '+18013625400',
+      phone_number: '+18013625400',
+    });
   });
 
   it('shows a readable error for a number that is too short to dial', () => {
@@ -120,7 +126,7 @@ describe('ExternalDialConfigPanel', () => {
 
     enter(input, '801123');
 
-    expect(onConfigChange).not.toHaveBeenCalledWith({ phone_number: '' });
+    expect(onConfigChange).not.toHaveBeenCalledWith({ target: '', phone_number: '' });
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
@@ -147,7 +153,10 @@ describe('ExternalDialConfigPanel', () => {
     // dirty, so a commit deferred to blur would swallow the first click.
     fireEvent.change(input, { target: { value: '8392001234' } });
 
-    expect(onConfigChange).toHaveBeenCalledWith({ phone_number: '+18392001234' });
+    expect(onConfigChange).toHaveBeenCalledWith({
+      target: '+18392001234',
+      phone_number: '+18392001234',
+    });
   });
 
   // The add path: a node dragged in is already dirty from the add alone, its
@@ -186,6 +195,17 @@ describe('ExternalDialConfigPanel', () => {
     expect(onInvalidDraftChange).toHaveBeenLastCalledWith(false);
   });
 
+  it('still takes a pasted number that has letters around it', () => {
+    const { input, onConfigChange } = renderPanel();
+
+    enter(input, 'tel:+18013625400');
+
+    expect(onConfigChange).toHaveBeenLastCalledWith({
+      target: '+18013625400',
+      phone_number: '+18013625400',
+    });
+  });
+
   it('clears the error once the entry becomes valid', () => {
     const { input } = renderPanel();
 
@@ -201,7 +221,10 @@ describe('ExternalDialConfigPanel', () => {
 
     // Ten digits is valid and commits.
     fireEvent.change(input, { target: { value: '8013625400' } });
-    expect(onConfigChange).toHaveBeenLastCalledWith({ phone_number: '+18013625400' });
+    expect(onConfigChange).toHaveBeenLastCalledWith({
+      target: '+18013625400',
+      phone_number: '+18013625400',
+    });
 
     // One more digit and it is not valid at all.
     fireEvent.change(input, { target: { value: '80136254001' } });
@@ -209,7 +232,10 @@ describe('ExternalDialConfigPanel', () => {
 
     // The committed number stands and the mismatch is on screen. Clearing here
     // instead would take the destination with it on the Escape path.
-    expect(onConfigChange).toHaveBeenLastCalledWith({ phone_number: '+18013625400' });
+    expect(onConfigChange).toHaveBeenLastCalledWith({
+      target: '+18013625400',
+      phone_number: '+18013625400',
+    });
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
@@ -264,7 +290,7 @@ describe('ExternalDialConfigPanel', () => {
 
     enter(input, '');
 
-    expect(onConfigChange).toHaveBeenCalledWith({ phone_number: '' });
+    expect(onConfigChange).toHaveBeenCalledWith({ target: '', phone_number: '' });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -290,6 +316,92 @@ describe('ExternalDialConfigPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Entrez un numéro de téléphone valide.');
     expect(screen.getByLabelText('Effacer le numéro')).toBeInTheDocument();
   });
+
+  describe('SIP URI', () => {
+    const uri = 'sip:+18052830702@agent.sip.example.com;transport=tls';
+    const storedNumber = { target: '+18013625400', phone_number: '+18013625400', timeout: 60 };
+
+    it('is stored as typed, and never in phone_number', () => {
+      const { input, onConfigChange } = renderPanel({ config: storedNumber });
+
+      enter(input, ` ${uri} `);
+
+      expect(onConfigChange).toHaveBeenLastCalledWith({ target: uri, phone_number: undefined });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('is shown unchanged when the node is opened, and survives a blur', () => {
+      const { input, onConfigChange } = renderPanel({ config: { target: uri, timeout: 60 } });
+
+      expect(input.value).toBe(uri);
+      fireEvent.blur(input);
+
+      expect(onConfigChange).toHaveBeenLastCalledWith({ target: uri, phone_number: undefined });
+    });
+
+    it.each([
+      'sip:sip.example.com',
+      'agent@sip.example.com',
+      'sip:agent@sip.example.com;maddr=192.0.2.1',
+      'sip:agent@sip.example.com extra',
+      'sips:agent@sip.example.com;transport=udp',
+      'sip:agent@-sip.example.com',
+      'sip:agent@10.0.0.5',
+      'sip:agent@172.16.0.5',
+      'sip:agent@pbx.local',
+      'sip:agent@sip.example.com:0',
+      'sip:agent@sip.example.com:65536',
+    ])('refuses %s and keeps the stored destination', (entry) => {
+      const onInvalidDraftChange = jest.fn();
+      const { input, onConfigChange } = renderPanel({ config: storedNumber, onInvalidDraftChange });
+
+      enter(input, entry);
+
+      expect(onConfigChange).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert')).toHaveTextContent(/SIP URI/);
+      expect(input.value).toBe(entry);
+      expect(onInvalidDraftChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('is stored with a lowercase scheme', () => {
+      const { input, onConfigChange } = renderPanel();
+
+      enter(input, 'Sip:Agent@sip.example.com');
+
+      expect(onConfigChange).toHaveBeenLastCalledWith({
+        target: 'sip:Agent@sip.example.com',
+        phone_number: undefined,
+      });
+      expect(input.value).toBe('sip:Agent@sip.example.com');
+    });
+
+    // NEXT MAJOR: only `target` is written.
+    it('is replaced by a phone number, which goes in both fields', () => {
+      const { input, onConfigChange } = renderPanel({ config: { target: uri, timeout: 60 } });
+
+      enter(input, '8013625400');
+
+      expect(onConfigChange).toHaveBeenLastCalledWith({
+        target: '+18013625400',
+        phone_number: '+18013625400',
+      });
+    });
+
+    it.each([
+      ['sip:agent@sip.example.com', true],
+      ['sip:agent@172.15.0.5', true],
+      ['sip:agent@sip.example.com:65535', true],
+      ['sip:agent@sip.example.com;transport=tcp', true],
+      ['sip:agent@sip.example.com;transport=tls', false],
+      ['sips:agent@sip.example.com', false],
+      ['+18013625400', false],
+    ])('says when calls to it are not encrypted: %s', (target, warned) => {
+      renderPanel({ config: { target, timeout: 60 } });
+
+      expect(screen.queryByText(/not encrypted/) !== null).toBe(warned);
+    });
+  });
+
   describe('caller ID', () => {
     it('defaults to the original caller and does not list numbers', () => {
       const listResources = jest.fn().mockResolvedValue([]);

@@ -55,10 +55,12 @@ export function formatValidationError(
   // /nodes/{index}/config/{field} — node config validation
   if (segments[0] === 'nodes' && segments[2] === 'config' && segments[3]) {
     const field = segments[3];
-    if (validationMessages[field]) return validationMessages[field] as string;
-
     const nodeIndex = parseInt(segments[1] ?? '', 10);
     const nodeType = !isNaN(nodeIndex) ? payloadNodes?.[nodeIndex]?.type : undefined;
+    // The message for `target` names the Internal Extension node.
+    const isExternalTarget = field === 'target' && nodeType === 'external_dial';
+    if (validationMessages[field] && !isExternalTarget) return validationMessages[field] as string;
+
     const label = nodeType ? (nodeTypeLabels[nodeType] ?? nodeType) : undefined;
     return label
       ? `Invalid ${field.replace(/_/g, ' ')} in the ${label} node`

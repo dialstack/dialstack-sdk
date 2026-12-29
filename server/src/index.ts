@@ -3806,7 +3806,14 @@ export interface RingAllUsersNodeConfig {
 export type CallerIdChoice = 'original' | 'called_number' | 'did';
 
 export interface ExternalDialNodeConfig {
-  phone_number: string;
+  /** What to dial: an E.164 phone number, or a `sip:` or `sips:` URI. */
+  target?: string;
+  // NEXT MAJOR: delete phone_number.
+  /**
+   * @deprecated Use `target`; this goes in the next major version. Returned only
+   * when the node dials a phone number, never for a SIP URI.
+   */
+  phone_number?: string;
   timeout: number;
   next?: string;
   /** Caller ID the forwarded call presents. Defaults to `original`. */

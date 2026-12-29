@@ -90,6 +90,14 @@ export const dialPlanStyles = `
   text-align: center;
 }
 
+/* A SIP URI has no spaces to wrap at. */
+.ds-dial-plan-node--external-dial .ds-dial-plan-node__name {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ds-dial-plan-node__type {
   font-size: var(--ds-font-size-xs, 12px);
   color: var(--ds-color-text-secondary, #64748b);

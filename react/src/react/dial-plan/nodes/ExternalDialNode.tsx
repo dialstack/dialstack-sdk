@@ -7,7 +7,7 @@ import type {
 import type { NodeDefinition, NodeTypeRegistration } from '../registry-types';
 import { NodeHeader, StaticExits } from '../DialPlanNode';
 import { ExternalDialConfigPanel } from '../config-panels/ExternalDialConfigPanel';
-import { formatPhoneForDisplay } from '../format-phone';
+import { formatExternalTarget, readExternalTarget } from '../external-target';
 import { PhoneOutgoingIcon } from '../icons';
 
 export const config: NodeDefinition = {
@@ -19,7 +19,7 @@ export const config: NodeDefinition = {
   color: '#f43f5e',
   exits: [{ id: 'next', label: 'Timeout', configKey: 'next', localeExitKey: 'timeout' }],
   configPanel: ExternalDialConfigPanel,
-  defaultConfig: { phone_number: '', timeout: 60 },
+  defaultConfig: { target: '', phone_number: '', timeout: 60 },
   icon: PhoneOutgoingIcon,
   renderNode: (data: Record<string, unknown>, reg: NodeTypeRegistration) => (
     <>
@@ -38,7 +38,7 @@ export const config: NodeDefinition = {
     const n = node as ExternalDialNodeType;
     return {
       label: 'External Number',
-      phoneNumber: formatPhoneForDisplay(n.config.phone_number),
+      phoneNumber: formatExternalTarget(readExternalTarget(n.config)),
       timeout: n.config.timeout,
       originalNode: n,
     };

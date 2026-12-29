@@ -364,6 +364,36 @@ export const ExternalDialPhoneNumberSave: Story = {
   },
 };
 
+export const ExternalDialSipUri: Story = {
+  args: { mode: 'edit' },
+  play: async ({ canvasElement, step }) => {
+    const uri = 'sip:+18052830702@agent-7f3c2b9d.sip.example.com';
+
+    await step('Add an External Number node that dials a SIP URI', async () => {
+      await waitFor(() => {
+        expect(canvasElement.querySelector('.ds-dial-plan-node-library')).toBeInTheDocument();
+      });
+      await waitForInitialFit(canvasElement);
+      const library = canvasElement.querySelector('.ds-dial-plan-node-library')!;
+      await userEvent.click(within(library as HTMLElement).getByText('External Number'));
+      const panel = await waitFor(() => {
+        const el = canvasElement.querySelector('.ds-dial-plan-config-panel');
+        expect(el).toBeInTheDocument();
+        return within(el as HTMLElement);
+      });
+      await userEvent.type(panel.getByRole('textbox'), uri);
+      expect(panel.getByText(/not encrypted/)).toBeInTheDocument();
+    });
+
+    await step('The URI appears on the node, cut to its width', async () => {
+      const node = canvasElement.querySelector('.ds-dial-plan-node--external-dial')!;
+      await waitFor(() => expect(node.textContent).toContain(uri));
+      const name = node.querySelector('.ds-dial-plan-node__name')!;
+      expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    });
+  },
+};
+
 export const ExternalDialCallerIdSpecificNumber: Story = {
   args: { mode: 'edit' },
   play: async ({ canvasElement, step }) => {

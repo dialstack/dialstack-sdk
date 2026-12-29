@@ -65,12 +65,23 @@ export interface InternalDialNodeConfig {
 }
 
 /**
- * Configuration for an external dial node that dials an external PSTN number.
+ * Configuration for an external dial node that dials a phone number or a SIP
+ * URI outside the platform.
  * Has optional timeout handling with next node routing.
  */
 export interface ExternalDialNodeConfig {
-  /** E.164 formatted phone number to dial (e.g., +14155551234) */
-  phone_number: string;
+  /**
+   * What to dial: an E.164 phone number (e.g., +14155551234), or a `sip:` or
+   * `sips:` URI. Calls to a SIP URI are encrypted when it starts with
+   * `sips:` or ends with `;transport=tls`.
+   */
+  target?: string;
+  // NEXT MAJOR: delete phone_number.
+  /**
+   * @deprecated Use `target`; this goes in the next major version. Returned only
+   * when the node dials a phone number, never for a SIP URI.
+   */
+  phone_number?: string;
   /** Timeout in seconds before routing to next node (1-120) */
   timeout: number;
   /** Node ID to route to on timeout or busy */
@@ -406,6 +417,9 @@ export interface DialPlanLocale {
     phoneNumber?: string;
     phoneNumberInvalid?: string;
     clearPhoneNumber?: string;
+    /** Shown only once a SIP URI is entered in an External Number node's phone number. */
+    sipUriInvalid?: string;
+    sipUriUnencryptedHint?: string;
     /**
      * Labels for the Internal Extension node's timeout override. An internal
      * target that owns a timeout of its own — a user with a Find Me / Follow Me
@@ -531,6 +545,7 @@ export interface RingAllUsersNodeData extends Record<string, unknown> {
  */
 export interface ExternalDialNodeData extends Record<string, unknown> {
   label: string;
+  /** The destination as displayed: a formatted phone number or a SIP URI. */
   phoneNumber: string;
   timeout: number;
   originalNode: ExternalDialNode;

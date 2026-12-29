@@ -781,6 +781,9 @@ export class CallLogsComponent extends BaseComponent {
     // reads as a real (and wrong) extension. Show these verbatim.
     if (/^[*#]/.test(phone)) return phone;
 
+    // Nor is a SIP URI, whose user part may look like one.
+    if (/^sips?:/i.test(phone)) return phone;
+
     try {
       const defaultCountry = (this.formatting.defaultCountry || 'US') as CountryCode;
       const parsed: PhoneNumber | undefined = parsePhoneNumber(phone, defaultCountry);

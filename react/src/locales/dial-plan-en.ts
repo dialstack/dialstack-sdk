@@ -87,6 +87,8 @@ export const defaultDialPlanLocale: DialPlanLocale = {
     mode: 'Mode',
     phoneNumber: 'Phone Number',
     phoneNumberInvalid: 'Enter a valid phone number, for example (415) 555-1234.',
+    sipUriInvalid: 'Enter a valid SIP URI, for example sip:agent@sip.example.com.',
+    sipUriUnencryptedHint: 'Calls to this URI are not encrypted.',
     clearPhoneNumber: 'Clear phone number',
     timeoutOverride: 'Override resource timeout',
     timeoutOverrideOn: 'On',

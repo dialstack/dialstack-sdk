@@ -2,7 +2,14 @@ import React, { useCallback, useEffect, useId, useState } from 'react';
 import { AsYouType, parsePhoneNumberFromString } from 'libphonenumber-js';
 import type { CallerIdChoice } from '@dialstack/sdk-js';
 import type { ConfigPanelProps } from '../registry-types';
-import { formatPhoneForDisplay } from '../format-phone';
+import {
+  externalTargetUpdate,
+  formatExternalTarget,
+  isEncryptedSipUri,
+  isSipEntry,
+  parseSipUri,
+  readExternalTarget,
+} from '../external-target';
 import { ResourceCombobox } from './ResourceCombobox';
 import { ConfigField } from './fields/ConfigField';
 import { SegmentedField } from './fields/SegmentedField';
@@ -10,6 +17,10 @@ import { TimeoutField } from './fields/TimeoutField';
 import { useResourceGroups } from './hooks/useResourceGroups';
 
 const DEFAULT_INVALID_MESSAGE = 'Enter a valid phone number, for example (415) 555-1234.';
+
+const DEFAULT_SIP_INVALID_MESSAGE = 'Enter a valid SIP URI, for example sip:agent@sip.example.com.';
+
+const DEFAULT_UNENCRYPTED_HINT = 'Calls to this URI are not encrypted.';
 
 /**
  * Whether an entry is one the platform will actually dial.
@@ -89,7 +100,7 @@ export const ExternalDialConfigPanel = ({
   listResources,
   locale,
 }: ConfigPanelProps) => {
-  const e164 = (config.phone_number as string) ?? '';
+  const target = readExternalTarget(config);
   const timeout = (config.timeout as number) ?? 60;
   const callerId = (config.caller_id as CallerIdChoice | undefined) ?? 'original';
   const callerIdDid = (config.caller_id_did as string | undefined) ?? '';
@@ -97,11 +108,14 @@ export const ExternalDialConfigPanel = ({
   // holds Save shut the same way a rejected phone entry does.
   const callerIdIncomplete = callerId === 'did' && !callerIdDid;
 
-  const [display, setDisplay] = useState(formatPhoneForDisplay(e164));
+  const [display, setDisplay] = useState(() => formatExternalTarget(target));
   const [error, setError] = useState<string | null>(null);
   const fieldId = useId();
   const inputId = `${fieldId}-phone`;
   const errorId = `${fieldId}-error`;
+  const hintId = `${fieldId}-hint`;
+  const sipUri = isSipEntry(display) ? parseSipUri(display) : null;
+  const unencrypted = sipUri !== null && !isEncryptedSipUri(sipUri);
 
   // The editor reuses this component across node selections, so the draft and
   // its message have to follow the node rather than the instance — otherwise a
@@ -114,10 +128,10 @@ export const ExternalDialConfigPanel = ({
   // what distinguishes "different node" from "same node, new value"; the
   // latter is our own commit, where the entry just became valid and clearing
   // the message is right anyway.
-  const [syncedFrom, setSyncedFrom] = useState({ nodeId, e164 });
-  if (syncedFrom.nodeId !== nodeId || syncedFrom.e164 !== e164) {
-    setSyncedFrom({ nodeId, e164 });
-    setDisplay(formatPhoneForDisplay(e164));
+  const [syncedFrom, setSyncedFrom] = useState({ nodeId, target });
+  if (syncedFrom.nodeId !== nodeId || syncedFrom.target !== target) {
+    setSyncedFrom({ nodeId, target });
+    setDisplay(formatExternalTarget(target));
     setError(null);
   }
 
@@ -131,6 +145,7 @@ export const ExternalDialConfigPanel = ({
   }, [error, callerIdIncomplete, onInvalidDraftChange]);
 
   const invalidMessage = locale?.configLabels.phoneNumberInvalid ?? DEFAULT_INVALID_MESSAGE;
+  const sipInvalidMessage = locale?.configLabels.sipUriInvalid ?? DEFAULT_SIP_INVALID_MESSAGE;
 
   /**
    * A rejected entry never touches what is stored.
@@ -153,6 +168,13 @@ export const ExternalDialConfigPanel = ({
    */
   const handlePhoneInput = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (isSipEntry(e.target.value)) {
+        setDisplay(e.target.value);
+        setError(null);
+        const uri = parseSipUri(e.target.value);
+        if (uri) onConfigChange(externalTargetUpdate(uri));
+        return;
+      }
       const cleaned = cleanInput(e.target.value);
       setDisplay(cleaned ? new AsYouType('US').input(cleaned) : '');
       // Mid-edit, every partial entry is "invalid". Only complain once they
@@ -164,22 +186,32 @@ export const ExternalDialConfigPanel = ({
         // Commit as they type so the editor goes dirty and Save comes alive
         // without waiting for a blur. Save is `disabled={!isDirty}`, and a
         // click on a disabled button is swallowed rather than queued.
-        onConfigChange({ phone_number: number });
+        onConfigChange(externalTargetUpdate(number));
       } else if (!cleaned) {
         // An emptied field is an explicit clear, and what is stored matches
         // what is on screen. Nothing hidden happens here.
-        onConfigChange({ phone_number: '' });
+        onConfigChange(externalTargetUpdate(''));
       }
     },
     [onConfigChange]
   );
 
   const handlePhoneBlur = useCallback(() => {
+    if (isSipEntry(display)) {
+      const uri = parseSipUri(display);
+      setError(uri ? null : sipInvalidMessage);
+      if (uri) {
+        setDisplay(uri);
+        onConfigChange(externalTargetUpdate(uri));
+      }
+      return;
+    }
+
     const cleaned = cleanInput(display);
 
     if (!cleaned) {
       setError(null);
-      onConfigChange({ phone_number: '' });
+      onConfigChange(externalTargetUpdate(''));
       return;
     }
 
@@ -188,17 +220,17 @@ export const ExternalDialConfigPanel = ({
       const isNanp = parsed.country === 'US' || parsed.countryCallingCode === '1';
       setDisplay(isNanp ? parsed.formatNational() : parsed.formatInternational());
       setError(null);
-      onConfigChange({ phone_number: parsed.number });
+      onConfigChange(externalTargetUpdate(parsed.number));
       return;
     }
 
     setError(invalidMessage);
-  }, [display, invalidMessage, onConfigChange]);
+  }, [display, invalidMessage, sipInvalidMessage, onConfigChange]);
 
   const handleClear = useCallback(() => {
     setDisplay('');
     setError(null);
-    onConfigChange({ phone_number: '' });
+    onConfigChange(externalTargetUpdate(''));
   }, [onConfigChange]);
 
   return (
@@ -225,7 +257,7 @@ export const ExternalDialConfigPanel = ({
             // it keeps the guidance reachable afterwards, so returning to a
             // field marked invalid says what is wrong rather than just that it
             // is wrong.
-            aria-describedby={error ? errorId : undefined}
+            aria-describedby={error ? errorId : unencrypted ? hintId : undefined}
           />
           {display && (
             <button
@@ -248,6 +280,11 @@ export const ExternalDialConfigPanel = ({
         {error && (
           <p className="ds-dial-plan-config-field__error" id={errorId} role="alert">
             {error}
+          </p>
+        )}
+        {!error && unencrypted && (
+          <p className="ds-dial-plan-config-field__hint" id={hintId}>
+            {locale?.configLabels.sipUriUnencryptedHint ?? DEFAULT_UNENCRYPTED_HINT}
           </p>
         )}
       </ConfigField>

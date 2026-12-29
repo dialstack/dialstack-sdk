@@ -40,6 +40,14 @@ describe('formatValidationError', () => {
     }
   });
 
+  it('names the External Number node for its own target', () => {
+    expect(
+      formatValidationError('/nodes/0/config/target: maxLength: got 300, want 256', [
+        { type: 'external_dial' },
+      ])
+    ).toBe('Invalid target in the External Number node');
+  });
+
   it('formats missing target_id with known message', () => {
     expect(formatValidationError('/nodes/1/config/target_id: minLength: got 0, want 1')).toBe(
       'A target must be selected in the Internal Extension node'

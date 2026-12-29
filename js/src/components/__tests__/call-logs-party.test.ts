@@ -58,4 +58,12 @@ describe('CallLogsComponent party formatting', () => {
     expect(format('*68', null)).toBe('*68');
     expect(format('#72', null)).toBe('#72');
   });
+
+  it('renders a SIP URI verbatim', () => {
+    const uri = 'sip:+14155551234@agent.sip.example.com;transport=tls';
+    expect(format(uri, null)).toBe(uri);
+    expect(format('sips:+14155551234@sip.example.com', null)).toBe(
+      'sips:+14155551234@sip.example.com'
+    );
+  });
 });
