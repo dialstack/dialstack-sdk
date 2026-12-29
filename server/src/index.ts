@@ -376,8 +376,8 @@ export interface AccountConfig {
   recording_internal_enabled?: boolean;
   /**
    * Whether sensitive information (PII) is redacted from transcripts and audio
-   * recordings; transcription is English-only and a recording is downloadable
-   * only after redaction completes (default: false)
+   * recordings; a recording is downloadable only after redaction completes
+   * (default: false)
    */
   redaction_enabled?: boolean;
   /**

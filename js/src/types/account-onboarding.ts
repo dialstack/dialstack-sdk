@@ -132,8 +132,7 @@ export interface AccountConfig {
   /**
    * Whether sensitive information (PII) is redacted from transcripts and audio
    * recordings. When enabled, redacted words appear as `[PII]` in transcripts,
-   * the matching audio is silenced, calls are transcribed in English only, and
-   * a recording is downloadable only after redaction completes. Defaults to
+   * the matching audio is silenced, and a recording is downloadable only after redaction completes. Defaults to
    * false.
    */
   redaction_enabled?: boolean;
