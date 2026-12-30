@@ -50,6 +50,11 @@ export type InboundRouting = 'default' | 'drop';
 export interface DIDItem {
   id: string;
   phone_number: string;
+  /**
+   * A label for the number, such as the ad campaign or team it is for. It has no
+   * effect on calls or caller ID. `null` when not set.
+   */
+  label?: string | null;
   status: 'active' | 'inactive' | 'released';
   number_class?: 'account_owned' | 'temporary';
   /**
@@ -151,6 +156,8 @@ export type DirectoryListingType = 'listed' | 'non_listed' | 'non_published' | '
  * Request body for updating a phone number via POST /v1/phone-numbers/:id
  */
 export interface UpdatePhoneNumberRequest {
+  /** A label for the number, such as the ad campaign it is for, or `null` to clear it. */
+  label?: string | null;
   outbound_enabled?: boolean;
   /**
    * `'active'` on a released number recovers it. Sending the number's current
@@ -230,6 +237,8 @@ export type PhoneNumberStatus =
  */
 export interface PhoneNumberItem {
   phone_number: string;
+  /** See `DIDItem`. Read from the DID record, so unset on in-flight rows. */
+  label?: string | null;
   status: PhoneNumberStatus;
   number_class?: 'account_owned' | 'temporary';
   /** See `DIDItem`. Read from the DID record, so unset on in-flight rows. */

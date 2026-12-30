@@ -691,6 +691,9 @@ export const en = {
     },
     columns: {
       phoneNumber: 'Phone Number',
+      // Optional so that a locale written against an earlier release still
+      // compiles; the table falls back to English when a locale omits it.
+      ...({ label: 'Label' } as { label?: string }),
       status: 'Status',
       callerID: 'Outbound Caller ID',
       callerIDPrefix: 'Inbound Caller ID Prefix',

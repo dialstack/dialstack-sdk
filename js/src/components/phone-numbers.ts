@@ -13,6 +13,7 @@ import { segmentedControlStyles, tableStyles, paginationStyles } from './shared-
 import './routing-target';
 // eslint-disable-next-line import-x/no-duplicates
 import type { RoutingTargetComponent } from './routing-target';
+import { defaultLocale } from '../locales';
 import { FOC_CARRIER_TIMEZONE } from '../utils/foc-time';
 import type {
   PhoneNumberItem,
@@ -33,6 +34,7 @@ import type {
  */
 type SortColumn =
   | 'phone_number'
+  | 'label'
   | 'status'
   | 'caller_id'
   | 'caller_id_prefix'
@@ -63,6 +65,7 @@ const ISSUE_STATUSES: PhoneNumberStatus[] = ['order_failed', 'porting_exception'
 /** Columns visible per tab */
 type ColumnId =
   | 'phone_number'
+  | 'label'
   | 'status'
   | 'caller_id'
   | 'caller_id_prefix'
@@ -73,7 +76,7 @@ type ColumnId =
   | 'cancelled_date';
 
 const TAB_COLUMNS: Record<StatusFilter, ColumnId[]> = {
-  active: ['phone_number', 'caller_id', 'caller_id_prefix', 'outbound', 'routing_target'],
+  active: ['phone_number', 'label', 'caller_id', 'caller_id_prefix', 'outbound', 'routing_target'],
   in_progress: ['phone_number', 'status', 'routing_target', 'carrier', 'transfer_date'],
   cancelled: ['phone_number', 'cancelled_date'],
 };
@@ -274,12 +277,17 @@ export class PhoneNumbersComponent extends BaseComponent {
     // An inactive DID pre-created for an in-flight order/port is not shown as its
     // own row — the order/port row represents it in "In Progress". But that DID
     // is the routable record (it carries the id the routing endpoint accepts plus
-    // any routing target already assigned), so index it instead and graft it onto
+    // any label and routing target already set), so index it instead and graft it onto
     // the synthetic row below. That lets a number be routed before its order
     // completes, so it routes the instant it activates — no scramble at FOC.
     const backingInactiveDids = new Map<
       string,
-      { id: string; routing_target?: string | null; inbound_routing?: InboundRouting }
+      {
+        id: string;
+        label?: string | null;
+        routing_target?: string | null;
+        inbound_routing?: InboundRouting;
+      }
     >();
 
     // Numbers that have a non-released (active or inactive) DID. A `released` DID
@@ -298,6 +306,7 @@ export class PhoneNumbersComponent extends BaseComponent {
       if (did.status === 'inactive' && numberHasInFlightOrder) {
         backingInactiveDids.set(did.phone_number, {
           id: did.id,
+          label: did.label,
           routing_target: did.routing_target,
           inbound_routing: did.inbound_routing,
         });
@@ -322,6 +331,7 @@ export class PhoneNumbersComponent extends BaseComponent {
 
       map.set(did.phone_number, {
         phone_number: did.phone_number,
+        label: did.label,
         status: did.status as PhoneNumberStatus,
         number_class: did.number_class,
         number_type: did.number_type,
@@ -353,6 +363,7 @@ export class PhoneNumbersComponent extends BaseComponent {
         const backing = backingInactiveDids.get(num);
         map.set(num, {
           phone_number: num,
+          label: backing?.label,
           status: isFailed ? 'order_failed' : 'ordering',
           outbound_enabled: null,
           routing_target: backing?.routing_target ?? null,
@@ -388,6 +399,7 @@ export class PhoneNumbersComponent extends BaseComponent {
         const backing = backingInactiveDids.get(num);
         map.set(num, {
           phone_number: num,
+          label: backing?.label,
           status: portStatus,
           outbound_enabled: null,
           carrier: port.details.losing_carrier?.name,
@@ -562,7 +574,7 @@ export class PhoneNumbersComponent extends BaseComponent {
   /**
    * Match against the phone number (raw E.164 and formatted-national), both
    * caller ID fields, carrier, and the resolved routing-target name. Most of
-   * these are on screen, but not all: the prefix and the routing target are
+   * these are on screen, but not all: the label, the prefix and the routing target are
    * matched on every tab, including tabs that render no column for them, so a
    * query can return a row with the matched text nowhere in sight.
    * Every whitespace-separated token in the query must match some field,
@@ -580,6 +592,7 @@ export class PhoneNumbersComponent extends BaseComponent {
     const haystack = [
       item.phone_number,
       this.formatPhoneNumber(item.phone_number),
+      item.label,
       item.caller_id_name,
       item.caller_id_prefix,
       item.carrier,
@@ -606,9 +619,7 @@ export class PhoneNumbersComponent extends BaseComponent {
     return [...this.filteredItems].sort((a, b) => {
       const valA = this.getSortValue(a, this.sortColumn);
       const valB = this.getSortValue(b, this.sortColumn);
-      if (valA < valB) return -1 * dir;
-      if (valA > valB) return 1 * dir;
-      return 0;
+      return valA.localeCompare(valB, undefined, { sensitivity: 'base' }) * dir;
     });
   }
 
@@ -616,6 +627,8 @@ export class PhoneNumbersComponent extends BaseComponent {
     switch (column) {
       case 'phone_number':
         return this.formatPhoneNumber(item.phone_number);
+      case 'label':
+        return item.label || '';
       case 'status':
         return this.t(this.getStatusLocaleKey(item.status));
       case 'caller_id':
@@ -851,6 +864,19 @@ export class PhoneNumbersComponent extends BaseComponent {
           flex-wrap: wrap;
         }
 
+        td[part~='cell-phone_number'] {
+          white-space: nowrap;
+        }
+
+        /* A long label is cut short here; its title attribute has the full text. */
+        .number-label {
+          display: block;
+          max-width: 200px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
         /* Keeps the temporary badge pinned beside the number in the
            phone_number cell — no wrap so the badge never drops below it. */
         .number-with-badge {
@@ -1021,6 +1047,7 @@ export class PhoneNumbersComponent extends BaseComponent {
   private getColumnLabel(col: ColumnId): string {
     const labelMap: Record<ColumnId, string> = {
       phone_number: 'phoneNumbers.columns.phoneNumber',
+      label: 'phoneNumbers.columns.label',
       status: 'phoneNumbers.columns.status',
       caller_id: 'phoneNumbers.columns.callerID',
       caller_id_prefix: 'phoneNumbers.columns.callerIDPrefix',
@@ -1030,7 +1057,12 @@ export class PhoneNumbersComponent extends BaseComponent {
       transfer_date: 'phoneNumbers.columns.transferDate',
       cancelled_date: 'phoneNumbers.columns.cancelledDate',
     };
-    return this.t(labelMap[col]);
+    const text = this.t(labelMap[col]);
+    // A locale written before this column existed has no text for it.
+    if (col === 'label' && text === labelMap.label) {
+      return defaultLocale.phoneNumbers.columns.label ?? text;
+    }
+    return text;
   }
 
   private getColumnSortKey(col: ColumnId): SortColumn {
@@ -1061,6 +1093,13 @@ export class PhoneNumbersComponent extends BaseComponent {
         return temporaryBadge
           ? `<div class="number-with-badge">${number}${temporaryBadge}</div>`
           : number;
+      }
+      case 'label': {
+        if (!item.label) {
+          return `<span class="text-muted">${this.t('phoneNumbers.routingTarget.notSet')}</span>`;
+        }
+        const label = this.escapeHtml(item.label);
+        return `<span class="number-label" title="${label}">${label}</span>`;
       }
       case 'status':
         return `<span class="badge ${this.getStatusBadgeClass(item.status)} ${badgeClass}" part="badge badge-status">${this.t(this.getStatusLocaleKey(item.status))}</span>`;

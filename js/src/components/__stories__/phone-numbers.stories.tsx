@@ -155,6 +155,7 @@ export const WithCallerIDPrefix: Story = {
         status: 'active',
         outbound_enabled: true,
         caller_id_name: 'ARMSTRONG',
+        label: 'Google Ads',
         caller_id_prefix: '[Acme]',
         created_at: '2026-08-24T10:00:00Z',
         updated_at: '2026-08-24T10:00:00Z',

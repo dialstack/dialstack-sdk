@@ -1,4 +1,5 @@
 import '../phone-numbers';
+import { type Locale, defaultLocale } from '../../locales';
 import type { DialStackInstanceImpl } from '../../types/core';
 import type { DIDItem, PhoneNumberRowClickEvent } from '../../types/phone-numbers';
 import type { NumberOrder, PortOrder } from '../../types/phone-number-ordering';
@@ -61,6 +62,7 @@ function makeInstance(dids: DIDItem[], orders: NumberOrder[], ports: PortOrder[]
 
 type PhoneNumbersEl = HTMLElement & {
   setInstance: (i: DialStackInstanceImpl) => void;
+  setLocale: (locale: Locale) => void;
   setOnRowClick: (cb: (event: PhoneNumberRowClickEvent) => void) => void;
   shadowRoot: ShadowRoot;
 };
@@ -582,6 +584,102 @@ describe('PhoneNumbersComponent search', () => {
   });
 });
 
+describe('PhoneNumbersComponent label column', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    jest.restoreAllMocks();
+  });
+
+  const labelCell = (el: Awaited<ReturnType<typeof mount>>, phone: string) =>
+    el.shadowRoot.querySelector(`tr[data-phone="${phone}"] td[part~="cell-label"]`);
+
+  const numbers = () => [
+    makeDID({
+      id: 'did_a',
+      phone_number: '+19162377753',
+      status: 'active',
+      label: 'Google <b>Ads</b>',
+    }),
+    makeDID({ id: 'did_b', phone_number: '+15145559999', status: 'active', label: null }),
+  ];
+
+  it('shows the label as text, and "Not set" without one', async () => {
+    const el = await mount(makeInstance(numbers(), []));
+
+    expect(labelCell(el, '+19162377753')?.textContent).toBe('Google <b>Ads</b>');
+    expect(labelCell(el, '+19162377753')?.querySelector('b')).toBeNull();
+    expect(labelCell(el, '+15145559999')?.textContent).toBe('Not set');
+  });
+
+  it('matches the label in the search box', async () => {
+    const el = await mount(makeInstance(numbers(), []));
+
+    await typeSearch(el, 'google');
+    expect(rowsText(el)).toContain('916) 237-7753');
+    expect(rowsText(el)).not.toContain('514) 555-9999');
+  });
+
+  it('finds a number still being ordered or ported by its label', async () => {
+    const dids = [
+      makeDID({ id: 'did_a', phone_number: '+15145550001', label: 'Spring mailer' }),
+      makeDID({ id: 'did_b', phone_number: '+15145550002', label: 'Google Ads' }),
+    ];
+    const el = await mount(
+      makeInstance(
+        dids,
+        [makeOrder({ phone_numbers: ['+15145550001'] })],
+        [makePort({ details: { phone_numbers: ['+15145550002'] } as PortOrder['details'] })]
+      )
+    );
+    el.shadowRoot.querySelector<HTMLElement>('[data-filter="in_progress"]')!.click();
+
+    await typeSearch(el, 'mailer');
+    expect(rowsText(el)).toContain('514) 555-0001');
+    expect(rowsText(el)).not.toContain('514) 555-0002');
+    await typeSearch(el, 'google');
+    expect(rowsText(el)).toContain('514) 555-0002');
+    expect(rowsText(el)).not.toContain('514) 555-0001');
+  });
+
+  it('heads the column in English when a custom locale has no text for it', async () => {
+    const el = await mount(makeInstance(numbers(), []));
+    const { label: _omitted, ...columns } = defaultLocale.phoneNumbers.columns;
+    el.setLocale({
+      ...defaultLocale,
+      phoneNumbers: { ...defaultLocale.phoneNumbers, columns },
+    });
+
+    expect(headerCell(el, 'label')?.textContent).toContain('Label');
+    expect(headerCell(el, 'label')?.textContent).not.toContain('phoneNumbers.columns');
+  });
+
+  it('sorts by label', async () => {
+    const el = await mount(makeInstance(numbers(), []));
+    const first = () => el.shadowRoot.querySelector('tbody tr')?.getAttribute('data-phone');
+
+    headerCell(el, 'label')!.click();
+    expect(first()).toBe('+15145559999');
+    headerCell(el, 'label')!.click();
+    expect(first()).toBe('+19162377753');
+  });
+
+  it('sorts labels alphabetically, whatever their case or accents', async () => {
+    const labels = ['Zebra', 'Équipe', 'apple'];
+    const el = await mount(
+      makeInstance(
+        labels.map((label, i) =>
+          makeDID({ id: `did_${i}`, phone_number: `+1514555000${i}`, status: 'active', label })
+        ),
+        []
+      )
+    );
+
+    headerCell(el, 'label')!.click();
+    const cells = el.shadowRoot.querySelectorAll('td[part~="cell-label"]');
+    expect(Array.from(cells, (cell) => cell.textContent)).toEqual(['apple', 'Équipe', 'Zebra']);
+  });
+});
+
 describe('PhoneNumbersComponent caller ID prefix column', () => {
   afterEach(() => {
     document.body.innerHTML = '';
@@ -614,6 +712,7 @@ describe('PhoneNumbersComponent caller ID prefix column', () => {
 
     expect(headerLabels(el)).toEqual([
       'Phone Number',
+      'Label',
       'Outbound Caller ID',
       'Inbound Caller ID Prefix',
       'Usage',
